@@ -13,6 +13,7 @@ import { adminRouter } from './route/adminRouter.js';
 import { paymentRouter } from './route/paymentRouter.js';
 import { authRouter } from './route/authRouter.js';
 import { verifyToken } from './middleware/verifyToken.js';
+import { heathRouter } from './route/heathRouter.js';
 import { refreshToken } from './middleware/refreshToken.js';
 import isAdmin from './middleware/isAdmin.js';
 import { csrfProtection, issueCsrfToken } from './middleware/csrfProtection.js';
@@ -30,11 +31,10 @@ import { PaystackRefund } from './modules/paystackRefundSchema.js';
 import { OrderNotificationOutbox } from './modules/orderNotificationOutbox.js';
 import { getTrustedOrigins } from './config/trustedOrigins.js';
 import { AuthAuditLog } from './modules/authAuditLog.js';
-import { healthCheckHandler } from './utils/healthCheck.js';
 import { once } from 'node:events';
 const app = express();
 app.use(jsonCompression);
-app.get('/healthz', healthCheckHandler);
+
 // Render terminates TLS through one trusted reverse proxy; req.ip is used by the login limiter and audit trail.
 app.set('trust proxy', 1);
 assertTestEnvironment();
@@ -137,7 +137,7 @@ app.use('/api/v1', adminRouter);
 app.use('/api/v1', userRouter);
 app.use('/api/v1', authRouter);
 app.use('/api/v1', paymentRouter);
-
+app.use('/health-check', heathRouter);
 app.use('/uploads/certificates', verifyToken, refreshToken, isAdmin,
   express.static(path.join(__dirname, 'uploads', 'certificates')));
 app.use('/uploads', (req, res, next) => {

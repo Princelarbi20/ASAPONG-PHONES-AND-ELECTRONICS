@@ -5,4 +5,4 @@ export const createHealthCheckHandler = (isDatabaseReady = () => mongoose.connec
   return res.status(ready ? 200 : 503).json({ status: ready ? 'ok' : 'unavailable' });
 };
 
-export const healthCheckHandler = createHealthCheckHandler();
+export const healthCheck = createHealthCheckHandler();
