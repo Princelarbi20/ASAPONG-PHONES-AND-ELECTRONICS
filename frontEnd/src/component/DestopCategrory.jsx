@@ -88,6 +88,8 @@ const DestopCategory = () => {
                   <div className="w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center overflow-hidden group-hover:scale-110 transition-transform duration-300">
                     <img
                       src={items.image}
+                      loading="lazy"
+                      decoding="async"
                       className="max-w-full max-h-full object-contain mix-blend-multiply"
                       alt={items.name}
                     />

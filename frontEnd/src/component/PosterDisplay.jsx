@@ -2,7 +2,11 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { Button } from '@/component/Button'
 import { useNavigate } from 'react-router-dom'
 import { optimizeProductImageUrl, resolveApiAssetUrl } from '@/lib/axios'
-import { getProducts } from '@/lib/productApi'
+import { getCategoryProducts, getProducts, HOME_SECTION_LIMIT } from '@/lib/productApi'
+import { useIsVisible } from '@/lib/useIsVisible'
+
+// One slide per navigation dot.
+const MAX_SLIDES = 8;
 
 /* ---------- category helpers ---------- */
 
@@ -15,11 +19,10 @@ const getCategoryName = (category) => {
   return category.name || category.title || '';
 };
 
-const matchesCategory = (product, category) => {
-  const wanted = normalize(category);
-  if (!wanted || wanted === 'all') return true;
-  return normalize(getCategoryName(product.category)) === wanted;
-};
+const isAllCategories = (category) => ['', 'all'].includes(normalize(category));
+
+const matchesCategory = (product, category) =>
+  isAllCategories(category) || normalize(getCategoryName(product.category)) === normalize(category);
 
 // Full class strings are written out so Tailwind can detect them.
 const CATEGORY_THEMES = [
@@ -134,13 +137,18 @@ const PosterDisplay = ({ category = '' }) => {
     }
   ], []);
 
+  const [posterRef, isPosterVisible] = useIsVisible();
+
   useEffect(() => {
     const fetchDeviceData = async () => {
       try {
         setLoading(true);
         setCurrentIndex(0);
 
-        const response = await getProducts({ summary: true });
+        const pageParams = { page: 1, limit: HOME_SECTION_LIMIT };
+        const response = isAllCategories(category)
+          ? await getProducts({ summary: true, ...pageParams })
+          : await getCategoryProducts(category, pageParams);
 
         let rawProductsList = [];
         if (response.data && Array.isArray(response.data.products)) {
@@ -149,11 +157,11 @@ const PosterDisplay = ({ category = '' }) => {
           rawProductsList = response.data;
         }
 
-        if (rawProductsList.length > 0) {
-          // Only this category's products
-          setDevices(rawProductsList.filter((p) => matchesCategory(p, category)));
+        // An empty category shows its own message; only an empty catalog uses the placeholders.
+        if (rawProductsList.length > 0 || !isAllCategories(category)) {
+          setDevices(rawProductsList.slice(0, MAX_SLIDES));
         } else {
-          setDevices(fallbackMockData.filter((p) => matchesCategory(p, category)));
+          setDevices(fallbackMockData);
         }
       } catch (error) {
         console.error("API catalog endpoint fetch failed, loading fallback products:", error);
@@ -171,17 +179,17 @@ const PosterDisplay = ({ category = '' }) => {
 
   // Auto-advance. Depends on currentIndex so clicking a dot restarts the 5s timer.
   useEffect(() => {
-    if (devices.length < 2) return;
+    if (devices.length < 2 || !isPosterVisible) return;
     const sliderTimer = setInterval(() => {
       nextSlide();
     }, 5000);
     return () => clearInterval(sliderTimer);
-  }, [devices.length, nextSlide, currentIndex]);
+  }, [devices.length, nextSlide, currentIndex, isPosterVisible]);
 
   const getSingleImageUrl = (imgStr) => {
     if (!imgStr) return 'https://placehold.co/600x400?text=No+Image';
-    if (imgStr.startsWith('http') || imgStr.startsWith('data:')) return optimizeProductImageUrl(imgStr, 1200);
-    return optimizeProductImageUrl(resolveApiAssetUrl(imgStr.replace(/\\/g, '/')), 1200);
+    if (imgStr.startsWith('http') || imgStr.startsWith('data:')) return optimizeProductImageUrl(imgStr, 800);
+    return optimizeProductImageUrl(resolveApiAssetUrl(imgStr.replace(/\\/g, '/')), 800);
   };
 
   const navigateToProductDetails = (device) => {
@@ -211,11 +219,11 @@ const PosterDisplay = ({ category = '' }) => {
     return match ? match.value : '';
   };
 
-  const visibleDots = devices.slice(0, 8);
+  const visibleDots = devices;
   const theme = getCategoryTheme(category);
 
   return (
-    <div className={`relative w-full max-w-full h-[30vh] min-h-[220px] md:h-[45vh] lg:h-[60vh] overflow-hidden ${theme.bg}`}>
+    <div ref={posterRef} className={`relative w-full max-w-full h-[30vh] min-h-[220px] md:h-[45vh] lg:h-[60vh] overflow-hidden ${theme.bg}`}>
 
       {/* soft light behind the product */}
       <div className={`pointer-events-none absolute right-[-5%] top-1/2 -translate-y-1/2 w-[55%] aspect-square rounded-full blur-3xl ${theme.glow}`} />

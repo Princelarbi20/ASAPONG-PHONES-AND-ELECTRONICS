@@ -149,4 +149,6 @@ vite.config.ts.timestamp-*
 **/playwright-report/
 **/test-results/
 .test-uploads/
-/backend/test/
+
+# Private: describes weaknesses
+/SECURITY-AUDIT.md

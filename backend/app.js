@@ -4,24 +4,23 @@ import express from 'express';
 import { jsonCompression } from './middleware/jsonCompression.js';
 import errorHandler from './middleware/errorHandler.js';
 import cors from "cors";
-import path from 'path';
-import { fileURLToPath } from 'url';
 import cookieParser from 'cookie-parser';
 import { performance } from 'node:perf_hooks';
 import { userRouter } from './route/userRouter.js';
 import { adminRouter } from './route/adminRouter.js';
+import { dealerRouter } from './route/dealerRouter.js';
 import { paymentRouter } from './route/paymentRouter.js';
 import { authRouter } from './route/authRouter.js';
-import { verifyToken } from './middleware/verifyToken.js';
+import { securityHeaders } from './middleware/securityHeaders.js';
+import { createUploadedFilesRouter } from './middleware/uploadedFiles.js';
+import { generalLimiter } from './middleware/loginLimitation.js';
 import { heathRouter } from './route/heathRouter.js';
-import { refreshToken } from './middleware/refreshToken.js';
-import isAdmin from './middleware/isAdmin.js';
 import { csrfProtection, issueCsrfToken } from './middleware/csrfProtection.js';
 
 // Paystack webhook (needs the raw body, so it is registered before express.json())
 import { paystackWebhookController } from './controllers/Payment-controllers/paymentWebhookController.js';
 import { validateRequest } from './middleware/requestValidation.js';
-import { assertTestEnvironment } from './config/environmentSafety.js';
+import { assertProductionSecrets, assertTestEnvironment, getTrustedProxyHops } from './config/environmentSafety.js';
 import { randomUUID } from 'node:crypto';
 import { startEmailOutboxWorker } from './utils/emailOutbox.js';
 import { startOrderNotificationWorker } from './utils/orderNotificationOutbox.js';
@@ -33,11 +32,15 @@ import { getTrustedOrigins } from './config/trustedOrigins.js';
 import { AuthAuditLog } from './modules/authAuditLog.js';
 import { once } from 'node:events';
 const app = express();
+app.disable('x-powered-by');
+app.use(securityHeaders);
 app.use(jsonCompression);
 
-// Render terminates TLS through one trusted reverse proxy; req.ip is used by the login limiter and audit trail.
-app.set('trust proxy', 1);
+// req.ip is used by the rate limits and the login audit trail. Set TRUST_PROXY_HOPS
+// if more than one proxy stands between visitors and this server.
+app.set('trust proxy', getTrustedProxyHops());
 assertTestEnvironment();
+assertProductionSecrets();
 
 
 for (const variable of [
@@ -52,9 +55,6 @@ for (const variable of [
 ]) {
   if (!process.env[variable]) throw new Error(`${variable} must be configured before the server starts.`);
 }
-// --- ES MODULES PATH SETUPS ---
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 
 // CORS (fixed: removed the leading space in the fallback origin)
 // CORS (fixed: removed the leading space in the fallback origin)
@@ -111,6 +111,7 @@ app.use(
 app.post('/api/v1/payments/webhook',express.raw({ type: 'application/json' }),validateRequest({ query: {} }),paystackWebhookController);
 
 // Middlewares
+app.use('/api/v1', generalLimiter);
 app.use(express.json({ limit: '1mb' }));
 app.use(cookieParser());
 app.use((req, res, next) => {
@@ -134,23 +135,17 @@ app.get('/api/v1/csrf-token', validateRequest({ query: {}, body: {} }), (req, re
   res.json({ csrfToken: issueCsrfToken(req, res) });
 });
 app.use('/api/v1', adminRouter);
+app.use('/api/v1/dealer', dealerRouter);
 app.use('/api/v1', userRouter);
 app.use('/api/v1', authRouter);
 app.use('/api/v1', paymentRouter);
 app.use('/health-check', heathRouter);
-app.use('/uploads/certificates', verifyToken, refreshToken, isAdmin,
-  express.static(path.join(__dirname, 'uploads', 'certificates')));
-app.use('/uploads', (req, res, next) => {
-  if (req.path === '/certificates' || req.path.startsWith('/certificates/')) {
-    return res.status(404).json({ success: false, message: 'File not found.' });
-  }
-  return next();
-});
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+app.use('/uploads', createUploadedFilesRouter());
 
 // API Endpoints
 
 
+app.use((req, res) => res.status(404).json({ success: false, message: 'Not found.' }));
 app.use(errorHandler);
 const fallbackPort = process.env.NODE_ENV === 'production' ? 10000 : 5000;
 const PORT = Number(process.env.PORT || fallbackPort);

@@ -6,6 +6,8 @@ import { enqueueOtpEmail } from '../../utils/emailOutbox.js';
 import { buildOtpEmail } from '../../utils/otpEmail.js';
 import { getOtpExpiryMs, OTP_RESEND_COOLDOWN_MS } from '../../config/otp.js';
 
+const RESEND_MESSAGE = 'If this account still needs verification, a new code is on its way.';
+
 export const resendOtpController = async (req, res) => {
   const startedAt = performance.now();
   try {
@@ -13,18 +15,24 @@ export const resendOtpController = async (req, res) => {
     if (!email || typeof email !== 'string') return res.status(400).json({ success: false, message: 'Valid email is required.' });
     const normalizedEmail = email.toLowerCase().trim();
     const existing = await Register.findOne({ email: normalizedEmail }).select('+otp +otpVersion');
-    if (!existing) return res.status(404).json({ success: false, message: 'User not found.' });
-    if (existing.isVerified) return res.status(400).json({ success: false, message: 'Account is already verified.' });
-    if (!existing.email) return res.status(400).json({ success: false, message: 'User does not have a registered email.' });
-
     const now = Date.now();
+    // Same answer as a real resend, so this does not reveal who has an account.
+    if (!existing || existing.isVerified) {
+      return res.status(200).json({
+        success: true,
+        message: RESEND_MESSAGE,
+        otpExpiresAt: new Date(now + getOtpExpiryMs()).toISOString(),
+        otpResendAvailableAt: new Date(now + OTP_RESEND_COOLDOWN_MS).toISOString(),
+      });
+    }
+
     const otp = randomInt(100000, 1000000).toString();
     const otpVersion = randomUUID();
     const otpHashStartedAt = performance.now();
     const hashedOtp = await bcrypt.hash(otp, 10);
     const otpExpiryMs = getOtpExpiryMs();
     const otpExpires = new Date(now + otpExpiryMs);
-    const previous = { otp: existing.otp || null, otpExpires: existing.otpExpires || null, otpLastSentAt: existing.otpLastSentAt || null, otpVersion: existing.otpVersion || null };
+    const previous = { otp: existing.otp || null, otpExpires: existing.otpExpires || null, otpLastSentAt: existing.otpLastSentAt || null, otpVersion: existing.otpVersion || null, otpAttempts: existing.otpAttempts || 0 };
 
     // Atomically reserve the cooldown and replace the code; concurrent resend
     // requests cannot queue multiple active messages for the same account.
@@ -36,7 +44,7 @@ export const resendOtpController = async (req, res) => {
         { otpLastSentAt: { $lte: new Date(now - OTP_RESEND_COOLDOWN_MS) } },
       ],
     }, {
-      $set: { otp: hashedOtp, otpExpires, otpLastSentAt: new Date(now), otpVersion },
+      $set: { otp: hashedOtp, otpExpires, otpLastSentAt: new Date(now), otpVersion, otpAttempts: 0 },
     }, { returnDocument: "after" }).select('+otpVersion');
 
     if (!user) {
@@ -63,7 +71,7 @@ export const resendOtpController = async (req, res) => {
     }));
     return res.status(200).json({
       success: true,
-      message: 'Verification code queued for delivery.',
+      message: RESEND_MESSAGE,
       otpExpiresAt: otpExpires.toISOString(),
       otpResendAvailableAt: new Date(now + OTP_RESEND_COOLDOWN_MS).toISOString(),
     });

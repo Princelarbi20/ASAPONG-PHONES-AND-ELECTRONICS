@@ -2,10 +2,11 @@ import { ShopRequest } from "../../modules/shopRequestSchema.js";
 import { Product } from "../../modules/productSchema.js";
 import { commitUploadedFiles } from "../../utils/uploadCleanup.js";
 import { getCloudinaryUploadMeta } from "../../utils/cloudinaryHelpers.js";
+import { normalizeUploadedImagePaths } from "../../utils/normalizeImagePaths.js";
 import { CACHE_NAMESPACES, invalidateCacheNamespace } from "../../utils/responseCache.js";
 export const addProductDealerController = async (req, res, next) => {
   try {
-    const { name, description, price, category, stock, brand, rating } = req.body;
+    const { name, description, price, category, stock, brand, rating, specifications } = req.body;
 
     const userShop = await ShopRequest.findById(req.user?.id); 
     if (!userShop) {
@@ -33,7 +34,7 @@ export const addProductDealerController = async (req, res, next) => {
       return res.status(400).json({ success: false, message: "Product price must be a whole number greater than or equal to zero." });
     }
 
-    const images = req.files?.map((file) => file.path) || [];
+    const images = normalizeUploadedImagePaths(req.files);
     const imagePublicIds = req.files?.map((file) => getCloudinaryUploadMeta(file)?.public_id).filter(Boolean) || [];
 
     const existingProduct = await Product.findOne({ name });
@@ -56,6 +57,8 @@ export const addProductDealerController = async (req, res, next) => {
       images,
       imagePublicIds,
       shop: userShop.shopName, 
+      dealerId: userShop._id,
+      ...(specifications ? { specifications: JSON.parse(specifications) } : {}),
       status: "PENDING" 
     });
     await invalidateCacheNamespace(CACHE_NAMESPACES.products);

@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
-import axiosInstance, { resolveApiAssetUrl } from '@/lib/axios';
-import toast from 'react-hot-toast';
+import axiosInstance, { optimizeProductImageUrl, resolveApiAssetUrl } from '@/lib/axios';
+import { getProductById } from '@/lib/productApi';
+import { showAddedToCart, showCartError, showCartLoginNeeded } from '@/component/cartToast';
 import { Loader2, AlertCircle, ArrowLeft, ShoppingCart, Heart, ShieldCheck, Truck, RotateCcw, Settings, Info, Sparkles, Star, X } from 'lucide-react';
 import { formatPrice } from '@/lib/utils';
 import { authAction } from '../redux/store';
@@ -14,7 +15,7 @@ export default function ProductDetail() {
   const isLogin = useSelector((state) => state.auth.isLogin);
 
   const [product, setProduct] = useState(null);
-  const [allProducts, setAllProducts] = useState([]);
+  const [relatedSuggestions, setRelatedSuggestions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
   const [activeImageIndex, setActiveImageIndex] = useState(0);
@@ -40,34 +41,22 @@ export default function ProductDetail() {
         setLoading(true);
         setErrorMsg('');
 
-        const response = await axiosInstance.get('/get-All-product', {
-          withCredentials: true
-        });
+        const data = await getProductById(id);
 
         if (!isMounted) return;
 
-        let productsList = [];
-        if (response.data && Array.isArray(response.data.products)) {
-          productsList = response.data.products;
-        } else if (Array.isArray(response.data)) {
-          productsList = response.data;
-        }
-
-        setAllProducts(productsList);
-
-        const targetItem = productsList.find(p => String(p._id || p.id) === String(id));
-
-        if (targetItem) {
-          setProduct(targetItem);
-          setActiveImageIndex(0);
-          setQuantity(1);
-        } else {
-          setErrorMsg('The requested item could not be found inside active store registries.');
-        }
+        setProduct(data.product);
+        setRelatedSuggestions(data.related || []);
+        setActiveImageIndex(0);
+        setQuantity(1);
       } catch (err) {
         console.error("Error retrieving detailed product node logs:", err);
         if (isMounted) {
-          setErrorMsg(err.response?.data?.message || 'Unable to access specific product configurations matrix profiles.');
+          // 404 = no such product, 422 = the link does not contain a valid product id.
+          const notFound = [404, 422].includes(err.response?.status);
+          setErrorMsg(notFound
+            ? 'The requested item could not be found inside active store registries.'
+            : err.response?.data?.message || 'Unable to access specific product configurations matrix profiles.');
         }
       } finally {
         if (isMounted) {
@@ -85,18 +74,17 @@ export default function ProductDetail() {
     };
   }, [id]);
 
-  const getSingleImageUrl = (imgStr) => {
+  const getSingleImageUrl = (imgStr, width) => {
     if (!imgStr) return 'https://placehold.co/600x400?text=No+Image';
     if (typeof imgStr !== 'string') return 'https://placehold.co/600x400?text=No+Image';
-    if (imgStr.startsWith('http') || imgStr.startsWith('data:')) return imgStr;
-    return resolveApiAssetUrl(imgStr.replace(/\\/g, '/'));
+    return optimizeProductImageUrl(resolveApiAssetUrl(imgStr.replace(/\\/g, '/')), width);
   };
 
   const handleAddToCart = async () => {
     if (!product) return;
 
     if (!isLogin) {
-      toast.error("Please log in to add items to your cart.");
+      showCartLoginNeeded();
       navigate('/auth/login');
       return;
     }
@@ -110,10 +98,10 @@ export default function ProductDetail() {
       );
 
       dispatch(authAction.setCart(response.data?.cart || []));
-      toast.success(`${quantity} unit(s) of "${product.name}" added to your cart.`);
+      showAddedToCart(product.name, quantity);
     } catch (err) {
       console.error(err);
-      toast.error(err.response?.data?.message || "Please log in to manage your cart items.");
+      showCartError(err);
     }
   };
 
@@ -142,11 +130,6 @@ export default function ProductDetail() {
 
   const isSoldOut = product.stock <= 0;
 
-  // Filter recommendations based on matching category fields, excluding the actively active item profile index logs
-  const relatedSuggestions = allProducts
-    .filter(p => p.category === product.category && String(p._id || p.id) !== String(id))
-    .slice(0, 4);
-
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 md:py-10 space-y-8 md:space-y-14 pb-24 md:pb-10">
 
@@ -167,7 +150,7 @@ export default function ProductDetail() {
             <X className="h-6 w-6" />
           </button>
           <img
-            src={getSingleImageUrl(product.images?.[activeImageIndex])}
+            src={getSingleImageUrl(product.images?.[activeImageIndex], 1600)}
             alt={product.name}
             onClick={(event) => event.stopPropagation()}
             className="max-h-[92vh] max-w-[96vw] cursor-zoom-out object-contain"
@@ -188,7 +171,7 @@ export default function ProductDetail() {
               className="flex h-full w-full cursor-zoom-in items-center justify-center"
             >
               <img
-                src={getSingleImageUrl(product.images?.[activeImageIndex])}
+                src={getSingleImageUrl(product.images?.[activeImageIndex], 1000)}
                 alt={product.name}
                 className={`max-w-full max-h-full object-contain transition duration-300 ${isSoldOut ? 'opacity-60' : ''}`}
               />
@@ -209,7 +192,7 @@ export default function ProductDetail() {
                   className={`w-14 h-14 md:w-20 md:h-20 rounded-xl bg-white border-2 overflow-hidden flex items-center justify-center p-1.5 transition-all cursor-pointer shrink-0 ${idx === activeImageIndex ? 'border-indigo-600 shadow-sm scale-95' : 'border-gray-100 opacity-70 hover:opacity-100'
                     }`}
                 >
-                  <img src={getSingleImageUrl(img)} alt="Thumbnail index" className="max-w-full max-h-full object-contain" />
+                  <img src={getSingleImageUrl(img, 200)} alt="Thumbnail index" className="max-w-full max-h-full object-contain" />
                 </button>
               ))}
             </div>
@@ -338,7 +321,8 @@ export default function ProductDetail() {
                   {/* Image Grid Frame Box */}
                   <div className="w-full aspect-square bg-slate-50 rounded-xl flex items-center justify-center p-3 relative overflow-hidden mb-3 mix-blend-multiply">
                     <img
-                      src={getSingleImageUrl(item.images?.[0])}
+                      src={getSingleImageUrl(item.images?.[0], 480)}
+                      loading="lazy"
                       alt={item.name}
                       className="max-w-full max-h-full object-contain transform group-hover:scale-105 transition duration-500"
                     />

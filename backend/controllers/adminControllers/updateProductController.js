@@ -3,6 +3,7 @@ import { Product } from "../../modules/productSchema.js";
 import { normalizeUploadedImagePaths } from "../../utils/normalizeImagePaths.js";
 import { getCloudinaryUploadMeta } from "../../utils/cloudinaryHelpers.js";
 import { destroyCloudinaryAssetByPublicId, getCloudinaryPublicId } from "../../utils/cloudinaryHelpers.js";
+import { readPromotions } from "../../utils/productPromotions.js";
 import { commitUploadedFiles } from "../../utils/uploadCleanup.js";
 import { CACHE_NAMESPACES, invalidateCacheNamespace } from "../../utils/responseCache.js";
 
@@ -11,7 +12,7 @@ export const updateProductController = async (req, res, next) => {
     const { id } = req.params;
 
     // 1. Destructure all fields out of req.body populated by Multer
-    const { name, brand, category, description, price, stock, rating, newArrival, specifications, existingImages } = req.body;
+    const { name, brand, category, description, price, stock, rating, specifications, existingImages } = req.body;
 
     // 2. Validate that critical string properties arrived safely
     if (!brand) {
@@ -22,8 +23,12 @@ export const updateProductController = async (req, res, next) => {
       return res.status(400).json({ success: false, message: "Product price must be a whole number greater than or equal to zero." });
     }
 
+    const { promotions, error: promotionError } = readPromotions(req.body, numericPrice);
+    if (promotionError) return res.status(400).json({ success: false, message: promotionError });
+
     // 3. Handle image configuration logic
     let finalImages = [];
+    let newImagePaths = [];
     let finalImagePublicIds = [];
     if (existingImages && typeof existingImages === 'string') {
       // Parse the JSON string array sent down by your frontend state
@@ -32,8 +37,7 @@ export const updateProductController = async (req, res, next) => {
 
     // 4. If new image files were uploaded, add their paths and public IDs to the final arrays
     if (req.files && req.files.length > 0) {
-      const newImagePaths = normalizeUploadedImagePaths(req.files);
-      finalImages = [...finalImages, ...newImagePaths];
+      newImagePaths = normalizeUploadedImagePaths(req.files);
       finalImagePublicIds = req.files
         .map((file) => getCloudinaryUploadMeta(file)?.public_id)
         .filter(Boolean);
@@ -52,6 +56,10 @@ export const updateProductController = async (req, res, next) => {
     if (!existingProduct) {
       return res.status(404).json({ success: false, message: "Product not found." });
     }
+
+    // Only images this product already has can be kept; new ones must be uploaded.
+    const savedImages = new Set(existingProduct.images || []);
+    finalImages = [...new Set(finalImages.filter((image) => savedImages.has(image))), ...newImagePaths];
 
     const retainedPublicIds = (existingProduct.images || [])
       .filter((image) => finalImages.includes(image))
@@ -73,8 +81,8 @@ export const updateProductController = async (req, res, next) => {
       rating: parseInt(rating, 10) || 1,
       images: finalImages,
       imagePublicIds: nextPublicIds,
-      newArrival: newArrival === 'true',
       specifications: specs,
+      ...promotions,
     };
 
     const updatedProduct = await Product.findByIdAndUpdate(id, { $set: updateData }, {

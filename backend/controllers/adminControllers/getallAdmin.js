@@ -3,7 +3,7 @@ import { Register } from "../../modules/userRegister.js";
 export const getallAdmin = async (req, res) => {
     try {
         // 1. Query the database to find ONLY users whose role is explicitly "ADMIN"
-        const admins = await Register.find({ role: "ADMIN" }).select("-password"); // .select("-password") hides the password hashes for security
+        const admins = await Register.find({ role: "ADMIN" }).select("userName email phone role isVerified isSuspended createdAt"); // Only what the admin list needs
 
         // 2. If the array length is 0, it means no admins exist in the collection
         if (!admins || admins.length === 0) {
@@ -25,8 +25,7 @@ export const getallAdmin = async (req, res) => {
         console.error("Get All Admin Error:", error);
         return res.status(500).json({
             success: false,
-            message: "Internal server error while fetching admins.",
-            error: error.message
+            message: "Internal server error while fetching admins."
         });
     }
 };

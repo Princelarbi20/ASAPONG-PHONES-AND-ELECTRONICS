@@ -19,7 +19,8 @@
 }
 
 #admin-dashboard .admin-page-enter {
-  animation: admin-page-enter 360ms cubic-bezier(.2,.7,.2,1) both;
+  /* Not "both": a transform left on the page would trap full-screen popups inside it. */
+  animation: admin-page-enter 360ms cubic-bezier(.2,.7,.2,1) backwards;
 }
 
 #admin-dashboard .admin-stagger > * {

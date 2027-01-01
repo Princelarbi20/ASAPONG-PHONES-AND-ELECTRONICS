@@ -1,5 +1,6 @@
 import { Orders } from "../modules/orderSchema.js";
 import { CACHE_NAMESPACES, invalidateCacheNamespaces } from "./responseCache.js";
+import { getPaystackBaseUrl } from "./paystackConfig.js";
 import { PaymentAttempt } from "../modules/paymentAttemptSchema.js";
 import { enqueueOrderNotification } from './orderNotificationOutbox.js';
 import { requestPaystackRefund } from './paystackRefunds.js';
@@ -40,7 +41,7 @@ const getServiceProvider = (payment) => {
 // Calls Paystack's verify endpoint
 export const fetchPaystackTransaction = async (reference) => {
   const response = await fetch(
-    `${String(process.env.PAYSTACK_BASE_URL || 'https://api.paystack.co').replace(/\/+$/, '')}/transaction/verify/${encodeURIComponent(reference)}`,
+    `${getPaystackBaseUrl()}/transaction/verify/${encodeURIComponent(reference)}`,
     {
       method: "GET",
       headers: { Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}` },
@@ -49,6 +50,12 @@ export const fetchPaystackTransaction = async (reference) => {
   );
 
   const body = await response.json();
+
+  // A Paystack failure is never passed on as 401: that would sign the customer out.
+  if ([401, 403].includes(response.status) || response.status >= 500) {
+    console.error(`[paystack] verify failed with status ${response.status}`);
+    return { ok: false, httpStatus: 502, message: "The payment service is unavailable. Please try again." };
+  }
 
   if (!response.ok || !body.status) {
     return {

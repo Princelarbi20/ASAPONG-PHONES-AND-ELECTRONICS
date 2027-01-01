@@ -14,7 +14,8 @@ export const issueAuthTokens = (res, account, accountType) => {
     expiresIn: process.env.ACCESS_TOKEN_EXPIRE,
     algorithm: 'HS256',
   });
-  const refreshToken = jwt.sign(identity, process.env.REFRESH_TOKEN_SECRET, {
+  // sst = when the person signed in; see MAX_SESSION_SECONDS in verifyToken.js.
+  const refreshToken = jwt.sign({ ...identity, sst: Math.floor(Date.now() / 1000) }, process.env.REFRESH_TOKEN_SECRET, {
     expiresIn: process.env.REFRESH_TOKEN_EXPIRE,
     algorithm: 'HS256',
   });

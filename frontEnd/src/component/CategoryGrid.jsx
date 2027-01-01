@@ -1,11 +1,31 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, useOutletContext, useNavigate } from 'react-router-dom';
 import axiosInstance, { optimizeProductImageUrl, resolveApiAssetUrl } from '@/lib/axios';
-import { getProducts } from '@/lib/productApi';
+import { getCategoryProducts } from '@/lib/productApi';
+import { useIsVisible, useLastSlideToLoad } from '@/lib/useIsVisible';
+import PaginationControls from '@/component/PaginationControls';
 import { AlertCircle, ArrowUpDown, Eye, ShoppingCart, Heart, SlidersHorizontal, Tag, X } from 'lucide-react';
 import { formatPrice } from '@/lib/utils';
+import { showAddedToCart, showCartError, showCartLoginNeeded } from '@/component/cartToast';
 import { useSelector, useDispatch } from 'react-redux';
 import { authAction } from '@/redux/store';
+
+const PAGE_SIZE = 12;
+const SEARCH_DEBOUNCE_MS = 300;
+
+// Showroom buttons and the name the server knows each one by.
+const SHOWROOMS = {
+  'Deals of the week': 'deals',
+  'Speed Shopping': 'speed',
+  'Explore our Products': undefined,
+  'Best selling': 'best',
+};
+
+// Whole cedis, or '' for "no limit".
+const toPriceLimit = (value) => {
+  const amount = Math.floor(Number(value));
+  return value !== '' && Number.isFinite(amount) && amount > 0 ? Math.min(amount, 100000000) : '';
+};
 
 const getDisplayProductName = (name) =>
   typeof name === 'string' ? name.replace(/^\s*the\s+/i, '').trim() : name;
@@ -13,18 +33,20 @@ const getDisplayProductName = (name) =>
 // Isolated Performance Image Slider Component with rigid single viewport bounds
 function ProductImageSlider({ images, isSoldOut, altText, productId }) {
   const [currentIndex, setCurrentIndex] = useState(0);
+  const [ref, isVisible] = useIsVisible();
+  const lastToLoad = useLastSlideToLoad(currentIndex, isVisible);
   const totalImages = images ? images.length : 0;
   const hasMultipleImages = totalImages > 1;
 
   const getSingleImageUrl = (imgStr) => {
     if (!imgStr) return 'https://placehold.co/600x400?text=No+Image';
     if (typeof imgStr !== 'string') return 'https://placehold.co/600x400?text=No+Image';
-    if (imgStr.startsWith('http') || imgStr.startsWith('data:')) return optimizeProductImageUrl(imgStr);
-    return optimizeProductImageUrl(resolveApiAssetUrl(imgStr.replace(/\\/g, '/')));
+    if (imgStr.startsWith('http') || imgStr.startsWith('data:')) return optimizeProductImageUrl(imgStr, 480);
+    return optimizeProductImageUrl(resolveApiAssetUrl(imgStr.replace(/\\/g, '/')), 480);
   };
 
   useEffect(() => {
-    if (!hasMultipleImages || isSoldOut) return;
+    if (!hasMultipleImages || isSoldOut || !isVisible) return;
 
     const stringHash = productId ? productId.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0) : 0;
     const baseInterval = 5000;
@@ -36,10 +58,10 @@ function ProductImageSlider({ images, isSoldOut, altText, productId }) {
     }, totalCalculatedTiming);
 
     return () => clearInterval(slideTimer);
-  }, [hasMultipleImages, totalImages, isSoldOut, productId]);
+  }, [hasMultipleImages, totalImages, isSoldOut, productId, isVisible]);
 
   return (
-    <div className="w-full h-full relative overflow-hidden bg-white flex items-center justify-center">
+    <div ref={ref} className="w-full h-full relative overflow-hidden bg-white flex items-center justify-center">
       <div
         className="flex h-full flex-row transition-transform duration-700 ease-in-out"
         style={{
@@ -54,13 +76,13 @@ function ProductImageSlider({ images, isSoldOut, altText, productId }) {
               className="h-full w-full min-w-full shrink-0 flex items-center justify-center p-2"
               style={{ width: '100%', minWidth: '100%' }}
             >
-              <img
+              {idx <= lastToLoad && <img
                 className={`max-w-full max-h-full object-contain transition-opacity duration-300 ${isSoldOut ? 'opacity-60' : 'group-hover/image:scale-105'}`}
                 src={getSingleImageUrl(img)}
                 alt={`${altText} view ${idx + 1}`}
                 loading="lazy"
                 decoding="async"
-              />
+              />}
             </div>
           ))
         ) : (
@@ -144,7 +166,9 @@ export default function CategoryGrid({
   const dispatch = useDispatch();
   const isLogin = useSelector((state) => state.auth.isLogin);
 
+  const galleryRef = useRef(null);
   const [products, setProducts] = useState([]);
+  const [pagination, setPagination] = useState({ total: 0, totalPages: 0 });
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -155,9 +179,9 @@ export default function CategoryGrid({
 
   // Sidebar Filtering UI States
   const [minPriceInput, setMinPriceInput] = useState('0');
-  const [maxPriceInput, setMaxPriceInput] = useState('200000');
-  const [activeMinPrice, setActiveMinPrice] = useState(0);
-  const [activeMaxPrice, setActiveMaxPrice] = useState(200000);
+  const [maxPriceInput, setMaxPriceInput] = useState('');
+  const [activeMinPrice, setActiveMinPrice] = useState('');
+  const [activeMaxPrice, setActiveMaxPrice] = useState('');
   const [isDiscountedOnly, setIsDiscountedOnly] = useState(false);
   const [activeShowroom, setActiveShowroom] = useState('Explore our Products');
 
@@ -167,44 +191,68 @@ export default function CategoryGrid({
   const desktopClass = desktopGridMap[gridColsDesktop] || 'xl:grid-cols-3';
   const gridLayoutClass = `grid ${mobileClass} ${tabletClass} ${desktopClass} gap-4`;
 
-  const fetchProducts = useCallback(async () => {
-    try {
-      setLoading(true);
-      setErrorMsg('');
+  // Wait for a pause in typing before asking the server.
+  const [searchText, setSearchText] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setSearchText((globalSearchQuery || '').trim().toLowerCase().slice(0, 100));
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [globalSearchQuery]);
 
-      const response = await getProducts({ summary: true });
-
-      if (response.data && Array.isArray(response.data.products)) {
-        setProducts(response.data.products);
-      } else if (Array.isArray(response.data)) {
-        setProducts(response.data);
-      } else {
-        setProducts([]);
-      }
-    } catch (err) {
-      console.error(`Error fetching catalog segment for ${categoryName}:`, err);
-      setErrorMsg(err.response?.data?.message || 'Unable to access catalog collections at this moment.');
-    } finally {
-      setLoading(false);
-    }
-  }, [categoryName]);
+  // Any new filter, sort or search starts again from page 1.
+  const filterKey = JSON.stringify([categoryName, searchText, sortOrder, activeMinPrice, activeMaxPrice, isDiscountedOnly, activeShowroom]);
+  const [pageState, setPageState] = useState({ filterKey, page: 1 });
+  const page = pageState.filterKey === filterKey ? pageState.page : 1;
+  const goToPage = (nextPage) => {
+    setPageState({ filterKey, page: nextPage });
+    galleryRef.current?.scrollTo({ top: 0 });
+  };
 
   useEffect(() => {
-    fetchProducts();
-  }, [fetchProducts]);
+    let active = true; // ignores a slow reply once the filters or page have changed
+    const loadPage = async () => {
+      setLoading(true);
+      setErrorMsg('');
+      try {
+        const { data } = await getCategoryProducts(categoryName, {
+          page,
+          limit: PAGE_SIZE,
+          sort: sortOrder,
+          search: searchText,
+          minPrice: activeMinPrice,
+          maxPrice: activeMaxPrice,
+          discounted: isDiscountedOnly || undefined,
+          showroom: SHOWROOMS[activeShowroom],
+        });
+        if (!active) return;
+        setProducts(data.products || []);
+        setPagination(data.pagination || { total: 0, totalPages: 0 });
+      } catch (err) {
+        if (!active) return;
+        console.error(`Error fetching catalog segment for ${categoryName}:`, err);
+        setProducts([]);
+        setPagination({ total: 0, totalPages: 0 });
+        setErrorMsg(err.response?.data?.message || 'Unable to access catalog collections at this moment.');
+      }
+      setLoading(false);
+    };
+    loadPage();
+    return () => { active = false; };
+  }, [categoryName, page, sortOrder, searchText, activeMinPrice, activeMaxPrice, isDiscountedOnly, activeShowroom]);
 
   const handleApplyPriceFilter = () => {
-    setActiveMinPrice(Number(minPriceInput) || 0);
-    setActiveMaxPrice(Number(maxPriceInput) || 200000);
+    setActiveMinPrice(toPriceLimit(minPriceInput));
+    setActiveMaxPrice(toPriceLimit(maxPriceInput));
     setIsMobileFilterOpen(false);
   };
 
-  const handleAddToCart = async (e, productId) => {
+  const handleAddToCart = async (e, productId, name) => {
     e.preventDefault();
     e.stopPropagation();
 
     if (!isLogin) {
-      alert('You must be logged in to add items to your cart.');
+      showCartLoginNeeded();
       navigate('/auth/login');
       return;
     }
@@ -214,11 +262,11 @@ export default function CategoryGrid({
         '/add-to-cart',
         { productId, quantity: 1 }
       );
-      alert('Product added to cart successfully!');
       dispatch(authAction.setCart(data.cart));
+      showAddedToCart(name);
     } catch (err) {
       console.error('Error adding to cart:', err);
-      alert(err.response?.data?.message || 'Failed to add product to cart.');
+      showCartError(err);
     }
   };
 
@@ -228,44 +276,7 @@ export default function CategoryGrid({
     console.log(`Add item ${productId} to user wishlist`);
   };
 
-  const filteredCategoryProducts = products
-    .filter(product => {
-      const prodCategory = product.category || '';
-      if (prodCategory.toLowerCase() !== categoryName?.toLowerCase()) return false;
-
-      if (globalSearchQuery && globalSearchQuery.trim() !== '') {
-        const query = globalSearchQuery.toLowerCase();
-        const prodName = product.name || '';
-        const prodBrand = product.brand || '';
-        if (!prodName.toLowerCase().includes(query) && !prodBrand.toLowerCase().includes(query)) return false;
-      }
-
-      const currentPrice = product.price || 0;
-      if (currentPrice < activeMinPrice || currentPrice > activeMaxPrice) return false;
-
-      if (isDiscountedOnly && !product.oldPrice) return false;
-
-      if (activeShowroom !== 'Explore our Products') {
-        if (activeShowroom === 'Deals of the week' && !product.isDealOfTheWeek) return false;
-        if (activeShowroom === 'Speed Shopping' && !product.isSpeedShopping) return false;
-        if (activeShowroom === 'Best selling' && !product.isBestSelling) return false;
-      }
-
-      return true;
-    })
-    .sort((a, b) => {
-      const brandA = a.brand || '';
-      const brandB = b.brand || '';
-
-      if (sortOrder === 'asc') return brandA.localeCompare(brandB);
-      if (sortOrder === 'desc') return brandB.localeCompare(brandA);
-      if (sortOrder === 'price-low') return a.price - b.price;
-      if (sortOrder === 'price-high') return b.price - a.price;
-
-      return 0;
-    });
-
-  const RenderFilterContent = () => (
+  const renderFilterContent = () => (
     <>
       <div className="flex items-center justify-between border-b border-gray-100 pb-3 shrink-0">
         <div className="flex items-center gap-2">
@@ -306,6 +317,7 @@ export default function CategoryGrid({
               <span className="text-xs text-gray-400 font-medium mr-1">₵</span>
               <input
                 type="number"
+                placeholder="Any"
                 value={maxPriceInput}
                 onChange={(e) => setMaxPriceInput(e.target.value)}
                 className="w-full text-xs font-semibold bg-transparent focus:outline-none text-gray-700"
@@ -323,7 +335,7 @@ export default function CategoryGrid({
 
         <div className="flex justify-between items-center bg-rose-50/50 border border-rose-100/70 rounded-lg p-2.5 text-[11px]">
           <span className="text-rose-800 font-medium">Active:</span>
-          <span className="font-bold text-rose-900">₵{activeMinPrice} – ₵{activeMaxPrice}</span>
+          <span className="font-bold text-rose-900">₵{activeMinPrice || 0} – {activeMaxPrice ? `₵${activeMaxPrice}` : 'Any'}</span>
         </div>
       </div>
 
@@ -356,7 +368,7 @@ export default function CategoryGrid({
           <h3 className="text-xs font-bold text-gray-800 uppercase tracking-wider">Showrooms</h3>
         </div>
         <div className="flex flex-wrap gap-2">
-          {['Deals of the week', 'Speed Shopping', 'Explore our Products', 'Best selling'].map((tag) => (
+          {Object.keys(SHOWROOMS).map((tag) => (
             <button
               key={tag}
               onClick={() => {
@@ -398,8 +410,8 @@ export default function CategoryGrid({
             className="text-xs font-bold text-gray-700 focus:outline-none bg-transparent cursor-pointer pl-0.5 w-full text-center"
           >
             <option value="newest">Sort By: Newest</option>
-            <option value="asc">Brand (A-Z)</option>
-            <option value="desc">Brand (Z-A)</option>
+            <option value="brand-asc">Brand (A-Z)</option>
+            <option value="brand-desc">Brand (Z-A)</option>
             <option value="price-low">Price: Low to High</option>
             <option value="price-high">Price: High to Low</option>
           </select>
@@ -420,7 +432,7 @@ export default function CategoryGrid({
           className={`absolute top-0 left-0 bottom-0 w-[280px] max-w-[85vw] bg-white p-5 flex flex-col space-y-5 shadow-2xl transition-transform duration-300 ease-in-out overflow-y-auto ${isMobileFilterOpen ? 'translate-x-0' : '-translate-x-full'
             }`}
         >
-          <RenderFilterContent />
+          {renderFilterContent()}
         </div>
       </div>
 
@@ -429,7 +441,7 @@ export default function CategoryGrid({
 
         {/* DESKTOP PERMANENT SIDEBAR */}
         <div className="hidden lg:flex lg:col-span-1 h-full overflow-y-auto flex-col space-y-5 border border-gray-100 rounded-xl p-5 bg-white shadow-xs" style={{ scrollbarWidth: 'thin' }}>
-          <RenderFilterContent />
+          {renderFilterContent()}
         </div>
 
         {/* MAIN GRID GALLERY DISPLAY AREA */}
@@ -439,10 +451,7 @@ export default function CategoryGrid({
           <div className="hidden lg:flex shrink-0 justify-between items-center bg-gray-50/40 border border-gray-100 rounded-xl p-3 px-4">
             <div className="flex items-center gap-2">
               <span className="text-xs text-gray-500 font-medium">
-                Showing <span className="font-bold text-gray-800">1–{filteredCategoryProducts.length}</span> of {products.length}
-              </span>
-              <span className="text-[10px] font-extrabold text-rose-800 bg-rose-50 border border-rose-100 px-2 py-0.5 rounded-md uppercase tracking-wide">
-                Filtered
+                <span className="font-bold text-gray-800">{pagination.total}</span> {pagination.total === 1 ? 'product' : 'products'}
               </span>
             </div>
 
@@ -454,8 +463,8 @@ export default function CategoryGrid({
                 className="text-xs font-bold text-gray-700 focus:outline-none bg-transparent cursor-pointer pl-0.5"
               >
                 <option value="newest">Newest First</option>
-                <option value="asc">Brand (A-Z)</option>
-                <option value="desc">Brand (Z-A)</option>
+                <option value="brand-asc">Brand (A-Z)</option>
+                <option value="brand-desc">Brand (Z-A)</option>
                 <option value="price-low">Price: Low to High</option>
                 <option value="price-high">Price: High to Low</option>
               </select>
@@ -471,20 +480,20 @@ export default function CategoryGrid({
           )}
 
           {/* Product Gallery Grid (Using dynamic grid layout string) */}
-          <div className="flex-1 overflow-y-auto pr-1 pb-16" style={{ scrollbarWidth: 'thin' }}>
+          <div ref={galleryRef} className="flex-1 overflow-y-auto pr-1 pb-16" style={{ scrollbarWidth: 'thin' }}>
             {loading ? (
               <div className={gridLayoutClass}>
                 {[...Array(6)].map((_, index) => (
                   <ProductCardSkeleton key={index} />
                 ))}
               </div>
-            ) : filteredCategoryProducts.length === 0 ? (
+            ) : products.length === 0 ? (
               <div className="bg-white rounded-xl border border-dashed border-gray-200 py-20 text-center text-gray-400 text-xs font-medium">
-                No items found matching the current global layout filtration matrix values parameters inside this segment.
+                No products found. Try changing your search or filters.
               </div>
             ) : (
               <div className={gridLayoutClass}>
-                {filteredCategoryProducts.map((product, index) => {
+                {products.map((product, index) => {
                   const id = product._id || product.id;
                   const isSoldOut = product.stock <= 0;
                   const displayName = getDisplayProductName(product.name);
@@ -519,7 +528,7 @@ export default function CategoryGrid({
                               <Eye className="w-4 h-4" />
                             </Link>
                             <button
-                              onClick={(e) => handleAddToCart(e, id)}
+                              onClick={(e) => handleAddToCart(e, id, product.name)}
                               className="hidden sm:inline-flex p-2 bg-rose-800 rounded-full shadow-md text-white hover:bg-rose-900 hover:scale-110 transition duration-200 cursor-pointer"
                               aria-label="Add product to cart"
                             >
@@ -564,6 +573,18 @@ export default function CategoryGrid({
                     </div>
                   );
                 })}
+              </div>
+            )}
+            {pagination.totalPages > 1 && (
+              <div className="mt-4">
+                <PaginationControls
+                  page={page}
+                  limit={PAGE_SIZE}
+                  total={pagination.total}
+                  totalPages={pagination.totalPages}
+                  onPageChange={goToPage}
+                  loading={loading}
+                />
               </div>
             )}
           </div>

@@ -103,6 +103,10 @@ export const getDashboardStatsController = async (req, res) => {
               },
               { $sort: { unitsSold: -1 } },
               { $limit: 5 },
+              // Orders do not store the shop name, so read it from the product.
+              { $lookup: { from: Product.collection.name, localField: '_id', foreignField: '_id', as: 'product' } },
+              { $set: { shop: { $first: '$product.shop' } } },
+              { $unset: 'product' },
             ],
           },
         },
@@ -131,7 +135,7 @@ export const getDashboardStatsController = async (req, res) => {
               { $match: { stock: { $lte: LOW_STOCK_THRESHOLD } } },
               { $sort: { stock: 1 } },
               { $limit: 5 },
-              { $project: { name: 1, brand: 1, stock: 1, image: { $arrayElemAt: ['$images', 0] } } },
+              { $project: { name: 1, brand: 1, shop: 1, stock: 1, image: { $arrayElemAt: ['$images', 0] } } },
             ],
           },
         },
@@ -228,6 +232,7 @@ export const getDashboardStatsController = async (req, res) => {
             productId: row._id,
             name: row.name,
             image: row.image,
+            shop: row.shop,
             unitsSold: row.unitsSold,
             revenue: money(row.revenue),
           })),
@@ -240,7 +245,6 @@ export const getDashboardStatsController = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: 'Server Error: Unable to load dashboard statistics.',
-      error: error.message,
     });
   }
 };

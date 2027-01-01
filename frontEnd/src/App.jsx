@@ -67,6 +67,10 @@ const PaymentSuccess = lazy(() => import('./pages/USER/PaymentSuccess'));
 // Dealer pages
 const ShopRegister = lazy(() => import('./pages/DELLEAR/ShopRegister'));
 const DellearLayout = lazy(() => import('./pages/DELLEAR/DellearLayout'));
+const DealerDashboard = lazy(() => import('./pages/DELLEAR/DealerDashboard'));
+const DealerProducts = lazy(() => import('./pages/DELLEAR/DealerProducts'));
+const DealerOrders = lazy(() => import('./pages/DELLEAR/DealerOrders'));
+const DealerSettings = lazy(() => import('./pages/DELLEAR/DealerSettings'));
 
 // Lazy loading fallback
 const RouteLoading = () => (
@@ -334,10 +338,10 @@ const App = () => {
               </CheckAuth>
             }
           >
-            <Route
-              index
-              element={<div>Dealer Dashboard Overview</div>}
-            />
+            <Route index element={<DealerDashboard />} />
+            <Route path="products" element={<DealerProducts />} />
+            <Route path="orders" element={<DealerOrders />} />
+            <Route path="settings" element={<DealerSettings />} />
           </Route>
 
           {/* =========================================

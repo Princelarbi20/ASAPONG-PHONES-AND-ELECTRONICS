@@ -1,6 +1,6 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
-import shopLogo from '../assets/phoneLogo.png';
+import shopLogo from '../assets/phoneLogo.webp';
 
 export const Logo = ({ size = 'md' }) => {
   // Mapping sizes using a mix of fluid widths/heights and max-height limits

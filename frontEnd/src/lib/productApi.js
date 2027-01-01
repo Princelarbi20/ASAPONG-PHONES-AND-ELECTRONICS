@@ -1,24 +1,30 @@
 import axiosInstance from './axios';
 
-// Share catalog responses briefly across homepage sections. The short TTL keeps
-// cards and navigation in sync while avoiding a burst of identical full-list
-// requests during the same page visit.
+// Keep product lists for a minute, so going back to a page shows it at once and
+// sections asking for the same list share one request. Stock and price are always
+// checked again by the server when a customer adds to cart or orders.
 const pendingProductRequests = new Map();
 const cachedProductResponses = new Map();
-const PRODUCT_RESPONSE_TTL_MS = 10_000;
+const PRODUCT_RESPONSE_TTL_MS = 60_000;
 
-const normalizeParams = (params = {}) => Object.fromEntries(
-  Object.entries(params)
+// Homepage sections use the same page size so that sections showing the same
+// category share a single request.
+export const HOME_SECTION_LIMIT = 10;
+
+// The API matches categories case-insensitively, so "Phones" and "phones" can
+// share one request.
+const normalizeParams = ({ category, ...params } = {}) => Object.fromEntries(
+  Object.entries({ ...params, category: category?.trim().toLowerCase() })
     .filter(([, value]) => value !== undefined && value !== null && value !== '')
     .sort(([left], [right]) => left.localeCompare(right)),
 );
 
-export const getProducts = (params) => {
+const getCached = (url, params) => {
   for (const [entryKey, entry] of cachedProductResponses) {
     if (entry.expiresAt <= Date.now()) cachedProductResponses.delete(entryKey);
   }
   const normalizedParams = normalizeParams(params);
-  const key = JSON.stringify(normalizedParams);
+  const key = `${url}?${JSON.stringify(normalizedParams)}`;
   const cached = cachedProductResponses.get(key);
   if (cached && cached.expiresAt > Date.now()) {
     return Promise.resolve(cached.response);
@@ -28,7 +34,7 @@ export const getProducts = (params) => {
   const pending = pendingProductRequests.get(key);
   if (pending) return pending;
 
-  const request = axiosInstance.get('/get-All-product', {
+  const request = axiosInstance.get(url, {
     ...(Object.keys(normalizedParams).length ? { params: normalizedParams } : {}),
   });
   request.then((response) => {
@@ -42,6 +48,19 @@ export const getProducts = (params) => {
     if (pendingProductRequests.get(key) === request) pendingProductRequests.delete(key);
   }).catch(() => {});
   return request;
+};
+
+export const getProducts = (params) => getCached('/get-All-product', params);
+
+// One page of one category. Options: page, limit, sort, search, minPrice, maxPrice,
+// discounted, showroom.
+export const getCategoryProducts = (category, params) =>
+  getCached(`/products/category/${encodeURIComponent(category.trim().toLowerCase())}`, params);
+
+// Returns { product, related } for the details page.
+export const getProductById = async (id) => {
+  const { data } = await axiosInstance.get(`/products/${encodeURIComponent(id)}`);
+  return data;
 };
 
 export const invalidateProductCache = () => {

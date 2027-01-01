@@ -9,7 +9,7 @@ import { Card, ErrorState, Skeleton, StatCard, cx } from './ui'
 import useDashboardStats, { RANGE_OPTIONS } from './useDashboardStats'
 import { formatDay, formatTime, money, number } from './formatters'
 
-const RangeSelector = ({ value, onChange }) => (
+export const RangeSelector = ({ value, onChange }) => (
   <div role="radiogroup" aria-label="Date range" className="inline-flex rounded-lg border border-slate-200 bg-white p-1 shadow-sm">
     {RANGE_OPTIONS.map((days) => {
       const selected = value === days
@@ -32,7 +32,7 @@ const RangeSelector = ({ value, onChange }) => (
   </div>
 )
 
-const DashboardSkeleton = () => (
+export const DashboardSkeleton = () => (
   <div className="space-y-6" aria-busy="true" aria-label="Loading dashboard">
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
       {[...Array(4)].map((_, i) => (

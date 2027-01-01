@@ -90,11 +90,12 @@ export const createOrderController = async (req, res, next) => {
       for (const item of user.cart) {
         const product = item.productId;
         if (!product) fail(404, 'A product in your cart no longer exists.');
+        if (product.status !== 'APPROVED') fail(409, `${product.name} is not available right now. Please remove it from your cart.`);
         if (!Number.isInteger(item.quantity) || item.quantity < 1) fail(400, 'Cart contains an invalid quantity.');
 
         // Atomic stock decrement (reserves the stock for this order)
         const stockResult = await Product.updateOne(
-          { _id: product._id, stock: { $gte: item.quantity } },
+          { _id: product._id, status: 'APPROVED', stock: { $gte: item.quantity } },
           { $inc: { stock: -item.quantity } },
           { session }
         );
@@ -103,6 +104,7 @@ export const createOrderController = async (req, res, next) => {
         const wholeUnitPrice = Math.round(Number(product.price));
         items.push({
           productId: product._id,
+          ...(product.dealerId ? { dealerId: product.dealerId } : {}),
           name: product.name,
           price: wholeUnitPrice,
           quantity: item.quantity,

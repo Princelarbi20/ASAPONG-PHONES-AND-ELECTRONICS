@@ -1,18 +1,5 @@
-import React, { useLayoutEffect, useRef, useState } from 'react'
-
-// Fonts (Google Fonts). The browser only downloads the ones that are actually used.
-// If they can't load, the system fonts are used instead.
-const titleFontStyle = `
-  @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;800&family=Sora:wght@500;800&family=Playfair+Display:ital,wght@0,600;0,800;1,600;1,800&family=Space+Grotesk:wght@500;700&family=Outfit:wght@500;800&family=Manrope:wght@500;800&family=Syne:wght@500;800&family=Poppins:wght@500;800&display=swap');
-  .pl-font-jakarta { font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif; }
-  .pl-font-sora { font-family: 'Sora', ui-sans-serif, system-ui, sans-serif; }
-  .pl-font-playfair { font-family: 'Playfair Display', Georgia, 'Times New Roman', serif; }
-  .pl-font-grotesk { font-family: 'Space Grotesk', ui-sans-serif, system-ui, sans-serif; }
-  .pl-font-outfit { font-family: 'Outfit', ui-sans-serif, system-ui, sans-serif; }
-  .pl-font-manrope { font-family: 'Manrope', ui-sans-serif, system-ui, sans-serif; }
-  .pl-font-syne { font-family: 'Syne', ui-sans-serif, system-ui, sans-serif; }
-  .pl-font-poppins { font-family: 'Poppins', ui-sans-serif, system-ui, sans-serif; }
-`
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { loadTitleFonts } from '@/lib/titleFonts'
 
 // Same 8 title styles used by ProductList. Full class strings so Tailwind can detect them.
 export const TITLE_THEMES = [
@@ -113,6 +100,8 @@ const SectionTitle = ({ lead, accent, subtitle, position, category, children, cl
   const rootRef = useRef(null)
   const [autoPosition, setAutoPosition] = useState(0)
 
+  useEffect(loadTitleFonts, [])
+
   // Automatic position = where this title sits among all titles on the page.
   useLayoutEffect(() => {
     if (position != null || category) return
@@ -134,7 +123,6 @@ const SectionTitle = ({ lead, accent, subtitle, position, category, children, cl
       data-section-title=""
       className={`relative w-full overflow-hidden rounded-3xl bg-gradient-to-r from-transparent ${theme.band} to-transparent px-4 py-7 text-center md:py-10 ${className}`}
     >
-      <style dangerouslySetInnerHTML={{ __html: titleFontStyle }} />
 
       <h2 className={`${theme.font} ${theme.size} ${theme.heading} leading-[1.1] text-slate-900`}>
         {lead}

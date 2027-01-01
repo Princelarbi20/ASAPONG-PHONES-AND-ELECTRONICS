@@ -1,12 +1,35 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import axiosInstance, { resolveApiAssetUrl } from '../../lib/axios';
-import { Plus, Edit3, Trash2, Loader2, AlertCircle, X, Info, Calendar, ChevronLeft, ChevronRight, Star, Settings, Filter, ArrowUpDown, ChevronDown, Search } from 'lucide-react';
+import { Plus, Edit3, Trash2, Loader2, AlertCircle, X, Info, Calendar, ChevronLeft, ChevronRight, Star, Settings, Filter, ArrowUpDown, ChevronDown, Search, Store } from 'lucide-react';
 import AddProduct from './AddProduct';
 import UpdateProduct from './UpdateProduct';
 import { formatPrice } from '@/lib/utils';
+import { invalidateProductCache } from '@/lib/productApi';
 import PaginationControls from '@/component/PaginationControls';
 
 const PAGE_SIZE = 12;
+
+const STATUS_STYLES = {
+  APPROVED: { label: 'Approved', className: 'bg-emerald-100 text-emerald-800' },
+  PENDING: { label: 'Pending', className: 'bg-amber-100 text-amber-800' },
+  REJECTED: { label: 'Rejected', className: 'bg-rose-100 text-rose-800' },
+};
+
+const StatusBadge = ({ status, className = '' }) => {
+  const style = STATUS_STYLES[status] || STATUS_STYLES.PENDING;
+  return (
+    <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${style.className} ${className}`}>
+      {style.label}
+    </span>
+  );
+};
+
+const ShopName = ({ shop, className = '' }) => (
+  <p className={`flex items-center gap-1.5 text-xs text-gray-500 ${className}`} title={shop || undefined}>
+    <Store className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+    <span className="truncate">Shop: <span className="font-semibold text-gray-700">{shop || 'Not recorded'}</span></span>
+  </p>
+);
 
 // Hardcoded comprehensive category options matrix as requested
 const FILTER_CATEGORIES = [
@@ -33,6 +56,8 @@ export default function Products() {
 
   // Filter, Search, and Sorting States
   const [selectedCategory, setSelectedCategory] = useState('All');
+  const [selectedStatus, setSelectedStatus] = useState('');
+  const [updatingStatus, setUpdatingStatus] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [brandSortOrder, setBrandSortOrder] = useState('none'); // 'none' | 'asc' | 'desc'
   const [isFilterDropdownOpen, setIsFilterDropdownOpen] = useState(false);
@@ -54,14 +79,17 @@ export default function Products() {
     try {
       setLoading(true);
       setErrorMsg('');
+      // Runs after every change here, so the shop pages must not reuse older lists.
+      invalidateProductCache();
 
       const params = { page, limit: PAGE_SIZE };
       if (selectedCategory !== 'All') params.category = selectedCategory;
+      if (selectedStatus) params.status = selectedStatus;
       const search = searchQuery.trim();
       if (search) params.search = search;
       if (brandSortOrder === 'asc' || brandSortOrder === 'desc') params.brandSort = brandSortOrder;
 
-      const response = await axiosInstance.get('/get-All-product', {
+      const response = await axiosInstance.get('/admin-products', {
         params,
         signal,
       });
@@ -86,7 +114,7 @@ export default function Products() {
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
-  }, [page, selectedCategory, searchQuery, brandSortOrder]);
+  }, [page, selectedCategory, selectedStatus, searchQuery, brandSortOrder]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -121,6 +149,22 @@ export default function Products() {
         console.error(err);
         showToastNotification(err.response?.data?.message || 'Could not delete the product.', 'error');
       }
+    }
+  };
+
+  // APPROVE OR REJECT: only approved products are shown in the shop
+  const handleStatusChange = async (id, status) => {
+    try {
+      setUpdatingStatus(true);
+      const { data } = await axiosInstance.put(`/products-status/${id}`, { status });
+      setSelectedProduct(null);
+      showToastNotification(data.message, 'success');
+      await fetchProducts();
+    } catch (err) {
+      console.error(err);
+      showToastNotification(err.response?.data?.message || 'Could not change the product status.', 'error');
+    } finally {
+      setUpdatingStatus(false);
     }
   };
 
@@ -254,6 +298,21 @@ export default function Products() {
           )}
         </div>
 
+        {/* APPROVAL STATUS FILTER */}
+        <label className="flex items-center justify-between gap-1.5 bg-white border border-gray-200 px-3 py-2 rounded-lg shadow-xs w-full lg:w-auto shrink-0">
+          <span className="text-xs text-gray-500 font-medium">Status:</span>
+          <select
+            value={selectedStatus}
+            onChange={(e) => { setSelectedStatus(e.target.value); setPage(1); }}
+            className="text-xs font-semibold text-gray-700 focus:outline-none bg-transparent cursor-pointer pl-1"
+          >
+            <option value="">All</option>
+            <option value="PENDING">Pending</option>
+            <option value="APPROVED">Approved</option>
+            <option value="REJECTED">Rejected</option>
+          </select>
+        </label>
+
         {/* CONTAINER RIGHT: ALPHABETICAL BRAND SORT SELECTOR */}
         <div className="flex items-center gap-1.5 bg-white border border-gray-200 px-3 py-2 rounded-lg shadow-xs w-full lg:w-auto shrink-0 justify-between lg:justify-start">
           <div className="flex items-center gap-1.5">
@@ -310,6 +369,7 @@ export default function Products() {
                   <span className="absolute top-2 right-2 bg-slate-900/80 text-white text-[10px] font-bold px-2 py-0.5 rounded backdrop-blur-xs tracking-wider uppercase">
                     {product.category || 'General'}
                   </span>
+                  <StatusBadge status={product.status} className="absolute top-2 left-2" />
                 </div>
 
                 <div className="p-4 flex-1 flex flex-col justify-between bg-white">
@@ -323,6 +383,7 @@ export default function Products() {
                     <h3 className="font-semibold text-gray-900 text-sm line-clamp-1 mb-1">
                       {product.name}
                     </h3>
+                    <ShopName shop={product.shop} />
                   </div>
 
                   <div className="flex items-center justify-between mt-3 pt-2 border-t border-gray-50">
@@ -430,7 +491,10 @@ export default function Products() {
 
               <div>
                 <div className="flex justify-between items-center">
-                  <span className="px-2 py-0.5 bg-indigo-50 text-indigo-700 font-bold rounded text-[10px] uppercase tracking-wider">{selectedProduct.category}</span>
+                  <div className="flex items-center gap-2">
+                    <span className="px-2 py-0.5 bg-indigo-50 text-indigo-700 font-bold rounded text-[10px] uppercase tracking-wider">{selectedProduct.category}</span>
+                    <StatusBadge status={selectedProduct.status} />
+                  </div>
                   <div className="flex items-center gap-1.5 bg-slate-50 border border-gray-100 px-2 py-1 rounded-md">
                     <span className="text-[11px] font-medium text-gray-500">Rating:</span>
                     {renderStars(selectedProduct.rating)}
@@ -438,6 +502,7 @@ export default function Products() {
                 </div>
                 <h3 className="text-xl font-bold text-gray-900 mt-2">{selectedProduct.name}</h3>
                 <p className="text-xs text-gray-400 mt-0.5">Brand Identity: <span className="font-semibold text-gray-600">{selectedProduct.brand || 'N/A'}</span></p>
+                <ShopName shop={selectedProduct.shop} className="mt-1" />
               </div>
 
               <div className="grid grid-cols-2 gap-4 bg-gray-50 rounded-xl p-3.5 border border-gray-100">
@@ -489,13 +554,32 @@ export default function Products() {
             </div>
 
             {/* Action Buttons */}
-            <div className="bg-gray-50 px-6 py-4 border-t border-gray-200 flex justify-between gap-3 shrink-0">
+            <div className="bg-gray-50 px-6 py-4 border-t border-gray-200 flex flex-wrap justify-between gap-3 shrink-0">
               <button
                 onClick={(e) => handleDeleteProduct(selectedProduct._id || selectedProduct.id, e)}
                 className="px-4 py-2 bg-rose-50 text-rose-600 hover:bg-rose-100 font-semibold rounded-lg text-sm transition flex items-center gap-2 cursor-pointer"
               >
                 <Trash2 className="w-4 h-4" /> Delete Stock
               </button>
+
+              {selectedProduct.status !== 'REJECTED' && (
+                <button
+                  disabled={updatingStatus}
+                  onClick={() => handleStatusChange(selectedProduct._id || selectedProduct.id, 'REJECTED')}
+                  className="px-4 py-2 bg-amber-50 text-amber-800 hover:bg-amber-100 disabled:opacity-50 font-semibold rounded-lg text-sm transition cursor-pointer"
+                >
+                  {selectedProduct.status === 'APPROVED' ? 'Hide from shop' : 'Reject'}
+                </button>
+              )}
+              {selectedProduct.status !== 'APPROVED' && (
+                <button
+                  disabled={updatingStatus}
+                  onClick={() => handleStatusChange(selectedProduct._id || selectedProduct.id, 'APPROVED')}
+                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-semibold rounded-lg text-sm transition cursor-pointer"
+                >
+                  Approve
+                </button>
+              )}
 
               <button
                 onClick={(e) => {

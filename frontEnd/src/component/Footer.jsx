@@ -3,6 +3,10 @@ import Logo from "./Logo";
 import { Link } from "react-router-dom";
 import { FaFacebookMessenger, FaInstagram, FaTwitter, FaLinkedin } from "react-icons/fa";
 
+// Put the shop's real Ghana number here, e.g. "+233 XX XXX XXXX".
+// The phone link stays hidden while this is empty.
+const SHOP_PHONE = "";
+
 export const Footer = () => {
 
   const MailIcon = () => (
@@ -28,14 +32,13 @@ export const Footer = () => {
       title: "WEBSITE",
       links: [
         { text: "Home", path: "/" },
-        { text: "Privacy Policy", path: "/privacy" },
         { text: "Create Your Store", path: "/register-store" },
       ]
     },
     {
       title: "CONTACT",
       links: [
-        { text: "+91 9872169632", path: "tel:+919872169632", icon: PhoneIcon },
+        ...(SHOP_PHONE ? [{ text: SHOP_PHONE, path: `tel:${SHOP_PHONE.replace(/[^+\d]/g, "")}`, icon: PhoneIcon }] : []),
         { text: "princelar20@gmail.com", path: "mailto:princelar20@gmail.com", icon: MailIcon },
 
       ]
@@ -84,10 +87,6 @@ export const Footer = () => {
 
              <div className="py-6 flex flex-col sm:flex-row justify-between items-center gap-4 text-xs sm:text-sm text-red-700">
                <p className='text-center flex'>© 2027 StarTech. All Rights Reserved.</p>
-                 <div className="flex gap-4">
-            <Link to="/" className="hover:underline">Terms</Link>
-            <Link to="/" className="hover:underline">Privacy</Link>
-          </div>
           </div>
           </div>
 

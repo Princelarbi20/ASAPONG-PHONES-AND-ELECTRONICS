@@ -14,8 +14,8 @@ export const DASHBOARD_CHARTS_URL = `${API_BASE}/dashboard-charts`;
 
 const REQUIRED_SECTIONS = ['summary', 'revenue', 'orders', 'products'];
 
-export const fetchDashboardStats = async (days = 30, signal) => {
-  const { data } = await axiosInstance.get('/dashboard-stats', {
+export const fetchDashboardStats = async (days = 30, signal, url = '/dashboard-stats') => {
+  const { data } = await axiosInstance.get(url, {
     params: { days },
     signal,
     withCredentials: true,

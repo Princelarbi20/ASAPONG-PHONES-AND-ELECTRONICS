@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { Link, useNavigate } from 'react-router-dom';
 import { ShoppingBag, Trash2, Plus, Minus, ArrowLeft, Loader2 } from 'lucide-react';
-import axiosInstance, { resolveApiAssetUrl } from '../../lib/axios';
+import axiosInstance, { optimizeProductImageUrl, resolveApiAssetUrl } from '../../lib/axios';
 import { toast } from 'react-hot-toast';
 import { formatPrice } from '../../lib/utils';
 import { authAction } from '../../redux/store';
@@ -19,7 +19,7 @@ export const Cart = () => {
 
   const getSingleImageUrl = (imgStr) => {
     if (!imgStr) return 'https://placehold.co/150?text=No+Image';
-    return resolveApiAssetUrl(imgStr.replace(/\\/g, '/'));
+    return optimizeProductImageUrl(resolveApiAssetUrl(imgStr.replace(/\\/g, '/')), 240);
   };
 
   const fetchCart = useCallback(async () => {

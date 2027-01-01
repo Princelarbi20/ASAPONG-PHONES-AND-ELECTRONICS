@@ -6,6 +6,7 @@ import NewArrivals from './NewArrivals'
 import BestSellers from './BestSellers'
 import ProductList from '../../component/ProductList'
 import PosterDisplay from '@/component/PosterDisplay'
+import LazySection from '@/component/LazySection'
 import Footer from '@/component/Footer'
 
 const LandingPage = () => {
@@ -24,32 +25,30 @@ const LandingPage = () => {
 
         <NewArrivals />
 
-        <PosterDisplay category="Television" />
+        <LazySection minHeight={220}><PosterDisplay category="Television" /></LazySection>
 
 
-        <ProductList category="phones" linkTo="/phones" />
+        <LazySection><ProductList category="phones" linkTo="/phones" /></LazySection>
 
-         <BestSellers />
+        <LazySection><BestSellers /></LazySection>
 
-        <PosterDisplay category="Speakers" />
+        <LazySection minHeight={220}><PosterDisplay category="Speakers" /></LazySection>
 
-        <ProductList category="fridge" linkTo="/fridge" />
+        <LazySection><ProductList category="fridge" linkTo="/fridge" /></LazySection>
 
-        <PosterDisplay category="Accessories" />
+        <LazySection minHeight={220}><PosterDisplay category="Accessories" /></LazySection>
 
-        <ProductList
-          category="washing machine" linkTo="/washing-machines"
-        />
+        <LazySection><ProductList category="Washing Machines" linkTo="/washing-machines" /></LazySection>
 
-        <PosterDisplay category="washing machine" />
+        <LazySection minHeight={220}><PosterDisplay category="Washing Machines" /></LazySection>
 
-        <ProductList category="laptops" linkTo="/laptops" />
+        <LazySection><ProductList category="laptops" linkTo="/laptops" /></LazySection>
 
-        <ProductList category="television" linkTo="/television" />
+        <LazySection><ProductList category="television" linkTo="/television" /></LazySection>
 
-        <ProductList category="Accessories" linkTo="/accessories" />
+        <LazySection><ProductList category="Accessories" linkTo="/accessories" /></LazySection>
 
-        <ProductList category="Speakers" linkTo="/speakers" />
+        <LazySection><ProductList category="Speakers" linkTo="/speakers" /></LazySection>
 
         <OurPolicy />
 

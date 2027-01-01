@@ -2,6 +2,10 @@ import React, { useState, useEffect } from 'react';
 import axiosInstance, { resolveApiAssetUrl } from '../../lib/axios';
 import { X, Loader2, Upload, Star, Trash2 } from 'lucide-react';
 
+import { HOME_CATEGORY_CONFIG, getHomeSpecOptions, toSpecificationsArray } from './homeCategoryConfig';
+import PromotionFields from './PromotionFields';
+import { appendPromotions, getPromotionValues } from './promotions';
+
 // Dynamic Category Configuration Matrix for All Specification Sheets
 const CATEGORY_CONFIG = {
   Television: {
@@ -16,21 +20,10 @@ const CATEGORY_CONFIG = {
     brands: ["HP", "Dell", "Lenovo", "Apple", "ASUS", "Acer", "MSI", "Samsung", "Huawei", "Microsoft", "LG", "Toshiba", "Fujitsu", "Panasonic", "Dynabook", "Chuwi", "Teclast", "Gigabyte", "Alienware", "Razer"],
     fields: ["Name", "Operating System", "OS Manufacturer", "System Manufacturer", "System Model", "System Type", "Processor", "Storage Type", "System Storage", "System Resolution", "Graphics Type", "Graphics Memory", "Camera", "Connectivity", "RAM Type", "RAM Size", "Screen Size"]
   },
-  Fridge: {
-    brands: ["Nasco", "Hisense", "LG", "Samsung", "Midea", "Nexus", "Bruhm", "Scanfrost", "Westpoint", "Haier", "Beko", "Sharp", "Panasonic", "Whirlpool", "Bosch", "Royal", "Daewoo", "Electrolux", "Binatone"],
-    fields: ["Name", "Refrigerator/Freezer Type", "Manufacturer", "Model Identifier", "Climate Class", "Frozen Compartment Volume", "Chill Compartment Volume", "Noise Emission Class", "Refrigerant", "Global Warming Potential (GWP)", "Country of Origin", "Annual Energy Consumption", "Energy Rating"]
-  },
+  ...HOME_CATEGORY_CONFIG,
   Speakers: {
     brands: ["JBL", "Oraimo", "Sony", "LG", "Samsung", "Anker", "Hisense", "Nasco", "Bruhm", "Skyworth", "Binatone", "Philips", "Harman Kardon", "Bose", "Marshall", "Tribit", "Xiaomi", "Hoco", "Remax", "Zealot"],
     fields: ["Name", "USB Port", "Aux-in", "Battery Capacity", "Light Modes", "Water Resistance", "Series", "Bluetooth"]
-  },
-  "Air Conditions": {
-    brands: ["Hisense", "LG", "Samsung", "Midea", "Nasco", "Bruhm", "Nexus", "Daikin", "Gree", "TCL", "Haier", "Panasonic", "Sharp", "Carrier", "York", "Chigo", "Scanfrost", "Westpoint", "Royal", "Skyworth"],
-    fields: ["Skyworth AC (2.5HP) 24V", "Air conditioner type: Split", "Trademark: Skyworth", "Model Identifier Indoor Unit: SMFC18V-5C111NA(I)AC", "Model Identifier Outdoor Unit: SMFC18V-5C111NA(O)", "AC Cooling Capacity: 4.90 kW/hr", "Compressor Type: Fixed", "Noise Level (Indoor/Outdoor): 45/55 dB", "AEER: 3.82", "TCSPF: 3.87", "Refrigerant: R410A", "Global Warming Potential: 2088", "Total Energy Consumption: 2174 kWh/year", "Fast Cooling", "Low Noise", "Energy Saving", "Anti-Rust Coating", "Turbo Air", "Smart Functions", "Eco Save Energy", "Tropical Compressor", "Dual Purifiers"]
-  },
-  "Washing Machines": {
-    brands: ["Hisense", "LG", "Samsung", "Midea", "Nasco", "Bruhm", "Nexus", "Daikin", "Gree", "TCL", "Haier", "Panasonic", "Sharp", "Carrier", "York", "Chigo", "Scanfrost", "Westpoint", "Royal", "Skyworth"],
-    fields: ["Brand", "Horsepower", "Voltage", "Air Conditioner Type", "Indoor Unit Model", "Outdoor Unit Model", "Cooling Capacity", "Compressor Type", "Noise Level", "AEER", "TCSPF", "Refrigerant", "Global Warming Potential", "Annual Energy Consumption", "Fast Cooling", "Low Noise", "Energy Saving", "Anti-Rust Coating", "Turbo Air", "Smart Functions", "Eco Save Energy", "Tropical Compressor", "Dual Purifiers"]
   },
   Accessories: {
     brands: ["Pendrives", "Hair Clipper", "Phone Covers", "Hard Drive", "Power Bank", "Battery", "Cables", "Handsfree", "Mouse", "CCTV Camera", "Smart Watch", "Charger", "Micro SD", "WiFi Router"],
@@ -64,10 +57,11 @@ export default function UpdateProduct({ productToEdit, product, onClose, onRefre
     name: activeProduct?.name || '',
     brand: activeProduct?.brand || '',
     price: Math.round(Number(activeProduct?.price) || 0),
-    stock: activeProduct?.stock || '',
+    stock: activeProduct?.stock ?? '',
     category: activeProduct?.category || 'Television',
     description: activeProduct?.description || '',
-    rating: String(activeProduct?.rating || '1')
+    rating: String(activeProduct?.rating || '1'),
+    ...getPromotionValues(activeProduct)
   });
 
   const [dynamicSpecs, setDynamicSpecs] = useState({});
@@ -83,10 +77,11 @@ export default function UpdateProduct({ productToEdit, product, onClose, onRefre
         name: activeProduct.name || '',
         brand: activeProduct.brand || '',
         price: Math.round(Number(activeProduct.price) || 0),
-        stock: activeProduct.stock || '',
+        stock: activeProduct.stock ?? '',
         category: activeProduct.category || 'Television',
         description: activeProduct.description || '',
-        rating: String(activeProduct.rating || '1')
+        rating: String(activeProduct.rating || '1'),
+        ...getPromotionValues(activeProduct)
       });
 
       setExistingImages(activeProduct.images || []);
@@ -102,7 +97,7 @@ export default function UpdateProduct({ productToEdit, product, onClose, onRefre
   }, [activeProduct]);
 
   const handleChange = (e) => {
-    const { name, value } = e.target;
+    const { name, value, type, checked } = e.target;
 
     if (name === 'category') {
       const fallbackBrand = CATEGORY_CONFIG[value]?.brands[0] || '';
@@ -115,7 +110,7 @@ export default function UpdateProduct({ productToEdit, product, onClose, onRefre
       if (numVal > 5) return;
     }
 
-    setFormData(prev => ({ ...prev, [name]: value }));
+    setFormData(prev => ({ ...prev, [name]: type === 'checkbox' ? checked : value }));
   };
 
   const handleSpecChange = (field, value) => {
@@ -165,14 +160,12 @@ export default function UpdateProduct({ productToEdit, product, onClose, onRefre
       data.append('stock', parseInt(formData.stock, 10) || 0);
       data.append('rating', parseInt(formData.rating, 10) || 1);
 
+      appendPromotions(data, formData);
+
       data.append('existingImages', JSON.stringify(existingImages));
 
       // Map specifications object structure cleanly into back-end array fields
-      const specificationsArray = Object.entries(dynamicSpecs).map(([key, value]) => ({
-        key,
-        value: value || "N/A"
-      }));
-      data.append('specifications', JSON.stringify(specificationsArray));
+      data.append('specifications', JSON.stringify(toSpecificationsArray(dynamicSpecs)));
 
       newImages.forEach((image) => {
         data.append('images', image);
@@ -197,9 +190,11 @@ export default function UpdateProduct({ productToEdit, product, onClose, onRefre
   if (!activeProduct) return null;
 
   const currentBrands = CATEGORY_CONFIG[formData.category]?.brands || [];
-  const currentFields = formData.category === 'Accessories'
+  const categoryFields = formData.category === 'Accessories'
     ? (ACCESSORY_SPECIFIC[formData.brand] || ["Name"])
     : (CATEGORY_CONFIG[formData.category]?.fields || []);
+  // Also show specs already saved on the product, so wrong ones can be corrected or cleared.
+  const currentFields = [...new Set([...categoryFields, ...Object.keys(dynamicSpecs)])];
 
   return (
     <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-2 sm:p-4 select-none">
@@ -327,6 +322,8 @@ export default function UpdateProduct({ productToEdit, product, onClose, onRefre
             </div>
           </div>
 
+          <PromotionFields formData={formData} onChange={handleChange} />
+
           <div>
             <label className="block text-xs font-semibold text-gray-600 mb-1">Description Spec</label>
             <textarea
@@ -351,11 +348,15 @@ export default function UpdateProduct({ productToEdit, product, onClose, onRefre
                   <label className="text-[10px] font-bold text-gray-500 mb-0.5">{field}</label>
                   <input
                     type="text"
+                    list={`update-spec-${field}`}
                     value={dynamicSpecs[field] || ''}
                     onChange={(e) => handleSpecChange(field, e.target.value)}
                     placeholder={`Specify ${field.toLowerCase()}...`}
                     className="px-2 py-1 border border-gray-300 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-indigo-500 bg-white"
                   />
+                  <datalist id={`update-spec-${field}`}>
+                    {getHomeSpecOptions(formData.category, field).map((option) => <option key={option} value={option} />)}
+                  </datalist>
                 </div>
               ))}
               {currentFields.length === 0 && (
@@ -397,7 +398,6 @@ export default function UpdateProduct({ productToEdit, product, onClose, onRefre
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
                 multiple
-                accept="image/*"
                 onChange={handleFileChange}
                 className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
               />

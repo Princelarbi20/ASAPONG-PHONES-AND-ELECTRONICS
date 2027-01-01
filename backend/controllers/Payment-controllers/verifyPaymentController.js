@@ -65,7 +65,16 @@ export const verifyPaymentController = async (req, res) => {
           ? "Order already marked as paid."
           : "Payment verified successfully."
         : payment.gateway_response || `Payment ${applied.paystackStatus}.`,
-      data: payment,
+      // Never return the raw payment: it holds card and customer details.
+      data: {
+        status: payment.status,
+        reference: payment.reference,
+        amount: payment.amount,
+        currency: payment.currency,
+        channel: payment.channel,
+        paid_at: payment.paid_at,
+        gateway_response: payment.gateway_response,
+      },
       order: applied.order.toObject(),
     });
   } catch (error) {

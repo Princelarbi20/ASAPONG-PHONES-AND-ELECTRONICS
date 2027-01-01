@@ -19,8 +19,18 @@ const isHttpsPublicUrl = (value) => {
   }
 };
 
-export const isProductionDeployment = () =>
-  String(process.env.NODE_ENV || '').toLowerCase() === 'production' ||
-  isHttpsPublicUrl(process.env.RENDER_EXTERNAL_URL);
+// If NODE_ENV was never set, a storefront served only from public HTTPS
+// addresses is a live site, so it must not fall back to development settings.
+const hasOnlyPublicHttpsStorefronts = () => {
+  const origins = (process.env.FRONTEND_ORIGIN || '').split(',').map((origin) => origin.trim()).filter(Boolean);
+  return origins.length > 0 && origins.every(isHttpsPublicUrl);
+};
+
+export const isProductionDeployment = () => {
+  const nodeEnv = String(process.env.NODE_ENV || '').trim().toLowerCase();
+  return nodeEnv === 'production' ||
+    isHttpsPublicUrl(process.env.RENDER_EXTERNAL_URL) ||
+    (!nodeEnv && hasOnlyPublicHttpsStorefronts());
+};
 
 export const isCrossSiteCookieDeployment = isProductionDeployment;

@@ -5,7 +5,7 @@ services:
     runtime: docker
     dockerfilePath: ./backend/Dockerfile
     dockerContext: .
-    healthCheckPath: /healthz
+    healthCheckPath: /health-check
     envVars:
       - key: NODE_ENV
         value: production

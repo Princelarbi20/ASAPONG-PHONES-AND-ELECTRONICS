@@ -30,7 +30,8 @@ import { ShopRequest } from "../../modules/shopRequestSchema.js";
       data: formattedRequests
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    console.error('[shop-requests] failed', error);
+    res.status(500).json({ success: false, message: 'Internal server error.' });
   }
 };
 
@@ -64,7 +65,8 @@ export const getShopStatusByEmail = async (req, res) => {
       data: formattedRequests
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    console.error('[shop-requests] failed', error);
+    res.status(500).json({ success: false, message: 'Internal server error.' });
   }
 };
 
@@ -103,7 +105,8 @@ export const approveShopRequest = async (req, res) => {
       data: shop
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    console.error('[shop-requests] failed', error);
+    res.status(500).json({ success: false, message: 'Internal server error.' });
   }
 };
 
@@ -138,7 +141,8 @@ export const rejectShopRequest = async (req, res) => {
       data: shop
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    console.error('[shop-requests] failed', error);
+    res.status(500).json({ success: false, message: 'Internal server error.' });
   }
 };
 export default getAllShopRequests

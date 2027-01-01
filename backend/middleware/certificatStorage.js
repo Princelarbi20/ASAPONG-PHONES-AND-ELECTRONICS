@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { v2 as cloudinary } from 'cloudinary';
 import { hasPdfSignature } from '../utils/fileSignatures.js';
+import { createUploadFileName } from '../utils/uploadFileName.js';
 import { trackLocalUpload } from '../utils/uploadCleanup.js';
 import { createCloudinaryMulterStorage, createSignatureInspector } from '../utils/cloudinaryMulterStorage.js';
 
@@ -21,10 +22,6 @@ if (cloudinaryConfigured) cloudinary.config({
     api_secret: process.env.CLOUDINARY_API_SECRET.trim(),
 });
 
-const safeFilename = (name) => path.basename(name)
-    .replace(/[^a-zA-Z0-9._-]/g, '-')
-    .replace(/-+/g, '-');
-
 const certificateCloudinaryStorage = cloudinaryConfigured
     ? createCloudinaryMulterStorage({
         cloudinary,
@@ -39,8 +36,7 @@ const certificateCloudinaryStorage = cloudinaryConfigured
 const certificateDiskStorage = multer.diskStorage({
     destination: (req, file, cb) => cb(null, uploadDir),
     filename: (req, file, cb) => {
-        const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-        const filename = uniqueSuffix + '-' + safeFilename(file.originalname);
+        const filename = createUploadFileName(file.mimetype);
         trackLocalUpload(req, path.join(uploadDir, filename));
         cb(null, filename);
     }
@@ -58,6 +54,6 @@ const fileFilter = (req, file, cb) => {
 
 export const certificate = multer({
     storage: certificateCloudinaryStorage || certificateDiskStorage,
-    limits: { fileSize: 5 * 1024 * 1024, files: 3 },
+    limits: { fileSize: 5 * 1024 * 1024, files: 3, fields: 20, parts: 25, fieldSize: 64 * 1024 },
     fileFilter
 });

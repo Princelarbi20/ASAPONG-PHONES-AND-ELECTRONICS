@@ -43,6 +43,7 @@ export const TopSellingCard = ({ items = [] }) => {
                   <p className="truncate text-sm font-medium text-slate-900">{item.name}</p>
                   <p className="shrink-0 text-xs font-semibold text-slate-900">{money(item.revenue)}</p>
                 </div>
+                {item.shop && <p className="truncate text-xs text-slate-500">Shop: {item.shop}</p>}
                 <div className="mt-1.5 flex items-center gap-2">
                   <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">
                     <div
@@ -87,6 +88,7 @@ export const LowStockCard = ({ products }) => {
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-slate-900">{item.name}</p>
                 {item.brand && <p className="truncate text-xs text-slate-500">{item.brand}</p>}
+                {item.shop && <p className="truncate text-xs text-slate-500">Shop: {item.shop}</p>}
               </div>
               {item.stock <= 0 ? (
                 <Badge tone="danger">Out of stock</Badge>
