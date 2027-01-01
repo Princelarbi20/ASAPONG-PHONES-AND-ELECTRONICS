@@ -263,6 +263,7 @@ export const MyOrders = () => {
                             <div>
                                 <p className="uppercase text-[10px] tracking-wider text-gray-400 font-bold mb-1">Total Bill Invoice</p>
                                 <span className="text-base font-black text-gray-950">{formatPrice(order.totalPrice || 0)}</span>
+                                {order.shippingFee > 0 && <p className="mt-0.5 text-[11px] text-gray-500">Includes {formatPrice(order.shippingFee)} shipping</p>}
                             </div>
                             <div className="text-right sm:text-left self-center sm:self-auto">
                                 <span className={`inline-block px-2.5 py-0.5 border text-[10px] font-extrabold rounded-md tracking-wider uppercase shadow-2xs ${getStatusColor(order.status)}`}>

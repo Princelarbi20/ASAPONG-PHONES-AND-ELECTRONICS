@@ -6,6 +6,7 @@ import axiosInstance, { optimizeProductImageUrl, resolveApiAssetUrl } from '../.
 import { toast } from 'react-hot-toast';
 import { formatPrice } from '../../lib/utils';
 import { authAction } from '../../redux/store';
+import { FREE_SHIPPING_OVER, getShippingFee } from '../../../../shared/shippingFee.js';
 
 export const Cart = () => {
   const dispatch = useDispatch();
@@ -56,7 +57,7 @@ export const Cart = () => {
     return acc + price * (item?.quantity || 1);
   }, 0);
 
-  const shipping = subtotal > 500 || subtotal === 0 ? 0 : 15;
+  const shipping = getShippingFee(subtotal);
   const total = subtotal + shipping;
 
   // HANDLER: UPDATE ITEM QUANTITY COUNTER VIA BACKEND CALLS
@@ -247,13 +248,13 @@ export const Cart = () => {
               <span className="font-semibold text-gray-900">{formatPrice(subtotal)}</span>
             </div>
             <div className="flex justify-between">
-              <span>Estimated Shipping</span>
+              <span>Shipping</span>
               <span className="font-semibold text-gray-900">
                 {shipping === 0 ? <span className="text-green-600 font-bold">FREE</span> : formatPrice(shipping)}
               </span>
             </div>
             {shipping > 0 && (
-              <p className="text-[11px] text-gray-400 italic">Add {formatPrice(500 - subtotal)} more to unlock free shipping.</p>
+              <p className="text-[11px] text-gray-400 italic">Add {formatPrice(FREE_SHIPPING_OVER - subtotal + 1)} more to unlock free shipping.</p>
             )}
           </div>
 

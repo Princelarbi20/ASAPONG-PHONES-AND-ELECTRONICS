@@ -264,6 +264,7 @@ export default function Orders() {
                     <DetailRow label="Items" value={String(selectedOrder.items?.length ?? 0)} />
                     <DetailRow label="Created" value={formatDate(selectedOrder.createdAt)} />
                     <DetailRow label="Last updated" value={formatDate(selectedOrder.updatedAt)} />
+                    {selectedOrder.shippingFee != null && <DetailRow label="Shipping" value={selectedOrder.shippingFee > 0 ? formatPrice(selectedOrder.shippingFee) : 'Free'} />}
                     <div className="flex justify-between rounded-3xl border-t border-slate-200 pt-3 text-base font-semibold text-slate-900">
                       <span>Total</span>
                       <span>{formatPrice(selectedOrder.totalPrice ?? selectedOrder.totalAmount ?? 0)}</span>

@@ -5,6 +5,7 @@ import { Counter } from '../../modules/counterSchema.js';
 import { CACHE_NAMESPACES, invalidateCacheNamespaces } from '../../utils/responseCache.js';
 import { UNPAID_ORDER_EXPIRY_MS } from '../../config/orderLifecycle.js';
 import { enqueueOrderNotification } from '../../utils/orderNotificationOutbox.js';
+import { getShippingFee } from '../../shared/shippingFee.js';
 
 const fail = (statusCode, message) => {
   const error = new Error(message);
@@ -115,7 +116,9 @@ export const createOrderController = async (req, res, next) => {
         totalPesewas += wholeUnitPrice * 100 * item.quantity;
       }
 
-      const totalPrice = totalPesewas / 100;
+      const subtotal = totalPesewas / 100;
+      const shippingFee = getShippingFee(subtotal);
+      const totalPrice = subtotal + shippingFee;
       const orderNumber = await getNextOrderNumber(session);
 
       const [order] = await Orders.create(
@@ -129,6 +132,7 @@ export const createOrderController = async (req, res, next) => {
             paymentMethod,
             ...(paymentMethod === 'ONLINE' ? { expiresAt: new Date(Date.now() + UNPAID_ORDER_EXPIRY_MS) } : {}),
             items,
+            shippingFee,
             totalPrice,
             status: 'PENDING',
             paymentStatus: 'PENDING',
