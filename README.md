@@ -53,7 +53,7 @@ shared/        password rules for the website
 postman/       Postman collection
 ```
 
-`shared/` and `backend/shared/` hold the same password and delivery address rules. Change both copies together.
+`shared/` and `backend/shared/` hold the same password, delivery address and shipping fee rules. Change both copies together.
 
 ## Run it on your computer
 

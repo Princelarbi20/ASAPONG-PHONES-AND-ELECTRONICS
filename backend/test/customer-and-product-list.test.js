@@ -231,6 +231,18 @@ test('authenticated checkout stores the authenticated user and customer snapshot
   assert.equal(createdOrder.customerType, 'REGISTERED');
   assert.equal(createdOrder.customerName, 'Ama Shopper');
   assert.equal(createdOrder.customerEmail, 'ama@example.com');
+  assert.equal(createdOrder.shippingFee, 15);
+  assert.equal(createdOrder.totalPrice, 115);
+
+  for (const [price, quantity, fee, total] of [[250, 2, 15, 515], [501, 1, 0, 501]]) {
+    user.cart = [{ productId: { _id: productId, name: 'Phone', status: 'APPROVED', price, images: [] }, quantity }];
+    await createOrderController({
+      user: { id: userId },
+      body: { totalPrice: 1, shippingFee: 0, shippingAddress: { address: '1 Main St', city: 'Accra', state: 'Greater Accra', country: 'Ghana', postalCode: '00233' } },
+    }, makeResponse(), (error) => { throw error; });
+    assert.equal(createdOrder.shippingFee, fee);
+    assert.equal(createdOrder.totalPrice, total);
+  }
 });
 
 test('payment initialization supports a failed-payment retry and persists its customer snapshot', async (t) => {

@@ -39,7 +39,7 @@ export const getUserOrdersController = async (req, res, next) => {
     const pageOptions = getPagination(req.query, { defaultLimit: 10, maxLimit: 50 });
     const [userOrders, total] = await Promise.all([
       Orders.find(filter)
-        .select('_id orderNumber status paymentStatus paymentMethod paymentDetails.provider paymentDetails.channel paymentDetails.serviceProvider totalPrice createdAt expiresAt shippingAddress items')
+        .select('_id orderNumber status paymentStatus paymentMethod paymentDetails.provider paymentDetails.channel paymentDetails.serviceProvider shippingFee totalPrice createdAt expiresAt shippingAddress items')
         .populate({ path: "items.productId", select: "images" })
         .sort({ createdAt: -1, _id: -1 })
         .skip(pageOptions.skip)

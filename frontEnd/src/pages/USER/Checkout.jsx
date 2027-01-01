@@ -8,6 +8,7 @@ import { formatPrice } from '@/lib/utils';
 import { authAction } from '../../redux/store';
 import { getCurrentLocationAddress } from '@/lib/currentLocation';
 import { GHANA_REGIONS, validateDeliveryAddress } from '../../../../shared/deliveryAddress.js';
+import { getShippingFee } from '../../../../shared/shippingFee.js';
 
 const EMPTY_ADDRESS = { address: '', city: '', state: '', country: 'Ghana', postalCode: '' };
 
@@ -140,7 +141,7 @@ export const Checkout = () => {
     return acc + price * (item.quantity || 1);
   }, 0);
 
-  const shipping = subtotal > 500 || subtotal === 0 ? 0 : 15;
+  const shipping = getShippingFee(subtotal);
   const total = subtotal + shipping;
 
   // Form Input Change Handler
@@ -575,7 +576,7 @@ export const Checkout = () => {
                 <span className="font-semibold text-gray-900">{formatPrice(subtotal)}</span>
               </div>
               <div className="flex justify-between">
-                <span>Estimated Shipping</span>
+                <span>Shipping</span>
                 <span className="font-semibold text-gray-900">
                   {shipping === 0 ? <span className="text-green-600 font-bold">FREE</span> : formatPrice(shipping)}
                 </span>

@@ -48,6 +48,9 @@ const orderSchema = new mongoose.Schema(
       },
     ],
 
+    // Already included in totalPrice. Missing on orders made before it was charged.
+    shippingFee: { type: Number, min: 0, max: 100000, validate: Number.isInteger },
+
     totalPrice: {
       type: Number,
       required: true,
