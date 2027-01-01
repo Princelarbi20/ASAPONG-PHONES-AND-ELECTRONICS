@@ -3,9 +3,9 @@ import { CACHE_NAMESPACES, invalidateCacheNamespace } from "../../utils/response
 
 export const updateUserController = async (req, res) => {
     try {
-        // 1. In a real app, the user ID should come from your JWT auth middleware (e.g., req.user.id)
-        // For flexibility here, we'll look for it in req.params.id first, then req.body.id
-        const userId = req.params.id || req.body.id;
+        // 1. Always the signed-in person. Taking an ID from the request would let
+        // anyone change someone else's account.
+        const userId = req.user?.id;
 
         if (!userId) {
             return res.status(400).json({

@@ -157,3 +157,13 @@
 .animate-marquee:hover {
   animation-play-state: paused;
 }
+
+/* Section title fonts, loaded by lib/titleFonts.js */
+.pl-font-jakarta { font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif; }
+.pl-font-sora { font-family: 'Sora', ui-sans-serif, system-ui, sans-serif; }
+.pl-font-playfair { font-family: 'Playfair Display', Georgia, 'Times New Roman', serif; }
+.pl-font-grotesk { font-family: 'Space Grotesk', ui-sans-serif, system-ui, sans-serif; }
+.pl-font-outfit { font-family: 'Outfit', ui-sans-serif, system-ui, sans-serif; }
+.pl-font-manrope { font-family: 'Manrope', ui-sans-serif, system-ui, sans-serif; }
+.pl-font-syne { font-family: 'Syne', ui-sans-serif, system-ui, sans-serif; }
+.pl-font-poppins { font-family: 'Poppins', ui-sans-serif, system-ui, sans-serif; }

@@ -1,3 +1,4 @@
+import { readPromotions } from "../../utils/productPromotions.js";
 import { Product } from "../../modules/productSchema.js";
 import { normalizeUploadedImagePaths } from "../../utils/normalizeImagePaths.js";
 import { getCloudinaryUploadMeta } from "../../utils/cloudinaryHelpers.js";
@@ -19,13 +20,15 @@ export const addProductController = async (req, res, next) => {
       rating,
       shopId,
       specifications,
-      newArrival,
     } = req.body;
 
     const numericPrice = Number(price);
     if (price === undefined || price === null || price === "" || !Number.isFinite(numericPrice) || !Number.isInteger(numericPrice) || numericPrice < 0) {
       return res.status(400).json({ success: false, message: "Product price must be a whole number greater than or equal to zero." });
     }
+
+    const { promotions, error: promotionError } = readPromotions(req.body, numericPrice);
+    if (promotionError) return res.status(400).json({ success: false, message: promotionError });
 
     const imageUrl = normalizeUploadedImagePaths(req.files);
     const imagePublicIds = (req.files || [])
@@ -49,9 +52,6 @@ export const addProductController = async (req, res, next) => {
       }
     }
 
-    // Safely parse boolean string payload from multipart/form-data
-    const isNewArrival = newArrival === true || newArrival === "true";
-
     if (isUpdateMode) {
       // 1. UPDATE MODE LOGIC ENGINE (PUT)
       const updateData = {
@@ -63,7 +63,7 @@ export const addProductController = async (req, res, next) => {
         brand,
         rating: parseFloat(rating) || 1,
         specifications: parsedSpecifications,
-        newArrival: isNewArrival,
+        ...promotions,
       };
 
       // Prepare MongoDB update query object
@@ -113,7 +113,7 @@ export const addProductController = async (req, res, next) => {
         shop: shopId || "STARTECH",
         status: "APPROVED",
         specifications: parsedSpecifications,
-        newArrival: isNewArrival,
+        ...promotions,
       });
 
       await invalidateCacheNamespace(CACHE_NAMESPACES.products);

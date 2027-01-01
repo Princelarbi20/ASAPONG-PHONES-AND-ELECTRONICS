@@ -1,11 +1,17 @@
 import { Register } from "../../modules/userRegister.js";
 import sendEmail from "../../utils/emailTransport.js";
 import { escapeHtml } from "../../utils/escapeHtml.js";
+import { refuseUnlessSuperAdmin } from "../../utils/superAdmin.js";
 import { CACHE_NAMESPACES, invalidateCacheNamespace } from "../../utils/responseCache.js";
 
 export const suspendUserController = async (req,res,next) => {
   try {
     const { id } = req.params;
+
+    // Stops an admin locking everyone, including themselves, out of the dashboard.
+    if (String(id) === String(req.user?.id)) {
+      return res.status(400).json({ success: false, message: "You cannot suspend your own account." });
+    }
 
     const user = await Register.findById(id);
 
@@ -15,6 +21,8 @@ export const suspendUserController = async (req,res,next) => {
         message: "User not found",
       });
     }
+
+    if (user.role === 'ADMIN' && refuseUnlessSuperAdmin(req, res)) return;
 
     user.isSuspended = true;
     user.tokenVersion = (user.tokenVersion || 0) + 1;
@@ -101,7 +109,7 @@ export const suspendUserController = async (req,res,next) => {
     res.status(200).json({
       success: true,
       message: "User suspended successfully",
-      user,
+      user: { _id: user._id, userName: user.userName, email: user.email, role: user.role, isSuspended: user.isSuspended },
     });
   } catch (err) {
     next(err);

@@ -1,10 +1,18 @@
+import { randomBytes } from 'node:crypto';
 import { Register } from "../../modules/userRegister.js";
 import { ShopRequest } from "../../modules/shopRequestSchema.js";
 import { AuthAuditLog } from '../../modules/authAuditLog.js';
+import { isSuperAdmin } from "../../utils/superAdmin.js";
+import { adminLoginCodeRequired, startAdminLoginCode } from "../../utils/adminLoginCode.js";
 import { issueAuthTokens } from "../../utils/issueAuthTokens.js";
 import { hashPassword, isLegacyPasswordHash, verifyPassword } from '../../utils/passwordHash.js';
 
-const isTemporarilyLocked = (account) =>
+// Unknown and locked accounts take as long to answer as a wrong password, so the
+// response time does not reveal which emails have an account.
+const decoyHash = hashPassword(randomBytes(32).toString('hex'));
+const spendPasswordCheck = async (password) => { await verifyPassword(password, await decoyHash); };
+
+export const isTemporarilyLocked = (account) =>
     Boolean(account.lockUntil && account.lockUntil > Date.now());
 
 const MAX_FAILED_LOGIN_ATTEMPTS = 7;
@@ -31,7 +39,7 @@ const redactLoginError = (value, req) => {
         .replace(/(mongodb(?:\+srv)?:\/\/)[^\s/@]+:[^\s/@]+@/gi, '$1[REDACTED]@');
 };
 
-const recordFailedLogin = async (model, accountId) => {
+export const recordFailedLogin = async (model, accountId) => {
     const now = new Date();
     const currentAttempts = { $ifNull: ['$failedLoginAttempts', 0] };
     const lockExpired = {
@@ -82,12 +90,13 @@ const recordFailedLogin = async (model, accountId) => {
                 ],
             },
         } }],
-        { returnDocument: 'after', projection: { failedLoginAttempts: 1, consecutiveLockouts: 1, lockUntil: 1 } },
+        // Mongoose refuses this kind of update unless it is asked for by name.
+        { updatePipeline: true, returnDocument: 'after', projection: { failedLoginAttempts: 1, consecutiveLockouts: 1, lockUntil: 1 } },
     );
     return account || null;
 };
 
-const writeLoginAudit = async (req, { account, accountType, event, remainingAttempts = null } = {}) => {
+export const writeLoginAudit = async (req, { account, accountType, event, remainingAttempts = null } = {}) => {
     try {
         await AuthAuditLog.create({
             accountId: account?._id || null,
@@ -108,7 +117,7 @@ const writeLoginAudit = async (req, { account, accountType, event, remainingAtte
     }
 };
 
-const resetLoginState = async (model, account, passwordHash) => {
+export const resetLoginState = async (model, account, passwordHash) => {
     const update = { $set: { failedLoginAttempts: 0, consecutiveLockouts: 0, lockUntil: null } };
     if (passwordHash) update.$set.password = passwordHash;
     const result = await model.updateOne(
@@ -161,14 +170,9 @@ export const userLoginController = async (req, res) => {
 
         if (regularUser) {
             // Check Lockout Status FIRST (Saves CPU time)
-            if (isTemporarilyLocked(regularUser)) return await lockedLoginResponse(req, res, regularUser, 'USER');
-
-            // Check Suspension Status
-            if (regularUser.isSuspended) {
-                return res.status(403).json({
-                    success: false,
-                    message: "Your account has been suspended."
-                });
+            if (isTemporarilyLocked(regularUser)) {
+                await spendPasswordCheck(password);
+                return await lockedLoginResponse(req, res, regularUser, 'USER');
             }
 
             // Verify Password
@@ -180,6 +184,14 @@ export const userLoginController = async (req, res) => {
                 const updatedUser = await recordFailedLogin(Register, regularUser._id);
                 if (!updatedUser) return await lockedLoginResponse(req, res, regularUser, 'USER');
                 return await failedLoginResponse(res, updatedUser, 'USER', req);
+            }
+
+            // Told only to someone who knows the password.
+            if (regularUser.isSuspended) {
+                return res.status(403).json({
+                    success: false,
+                    message: "Your account has been suspended."
+                });
             }
 
             // 🚨 NEW CHECK: Prevent unverified users from logging in
@@ -194,6 +206,26 @@ export const userLoginController = async (req, res) => {
 
             loginStage = 'regular_user_password_upgrade';
             const upgradedHash = isLegacyPasswordHash(regularUser.password) ? await hashPassword(password) : null;
+            // Admins on the live site must also enter a code from their email. Failed
+            // attempts are only cleared once that code is correct.
+            if (regularUser.role === 'ADMIN' && adminLoginCodeRequired()) {
+                loginStage = 'admin_login_code';
+                if (upgradedHash) await Register.updateOne({ _id: regularUser._id }, { $set: { password: upgradedHash } });
+                const challenge = await startAdminLoginCode(regularUser);
+                if (!challenge) {
+                    return res.status(503).json({
+                        success: false,
+                        message: "We could not email your sign-in code. Please try again shortly."
+                    });
+                }
+                return res.status(200).json({
+                    success: true,
+                    requiresCode: true,
+                    challenge,
+                    message: "We sent a sign-in code to your email."
+                });
+            }
+
             loginStage = 'regular_user_login_state_reset';
             if (!await resetLoginState(Register, regularUser, upgradedHash)) return await lockedLoginResponse(req, res, regularUser, 'USER');
 
@@ -214,6 +246,7 @@ export const userLoginController = async (req, res) => {
                     email: regularUser.email,
                     phone: regularUser.phone,
                     role: regularUser.role,
+                    isSuperAdmin: isSuperAdmin(regularUser),
                     isVerified: regularUser.isVerified,
                     isSuspended: regularUser.isSuspended,
                     cart: regularUser.cart
@@ -228,7 +261,10 @@ export const userLoginController = async (req, res) => {
         const shopUser = await ShopRequest.findOne({ email: searchEmail }).select('+password');
 
         if (shopUser) {
-            if (isTemporarilyLocked(shopUser)) return await lockedLoginResponse(req, res, shopUser, 'DEALER');
+            if (isTemporarilyLocked(shopUser)) {
+                await spendPasswordCheck(password);
+                return await lockedLoginResponse(req, res, shopUser, 'DEALER');
+            }
 
             loginStage = 'dealer_password_verification';
             const isMatch = await verifyPassword(password, shopUser.password);
@@ -283,6 +319,7 @@ export const userLoginController = async (req, res) => {
         // ==========================================
         // 3. NO ACCOUNT FOUND
         // ==========================================
+        await spendPasswordCheck(password);
         loginStage = 'unknown_account_audit_write';
         await writeLoginAudit(req, { accountType: 'UNKNOWN', event: 'LOGIN_FAILED' });
         return res.status(401).json({

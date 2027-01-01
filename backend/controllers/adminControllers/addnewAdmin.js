@@ -1,11 +1,14 @@
 import { Register } from "../../modules/userRegister.js";
 import { CACHE_NAMESPACES, invalidateCacheNamespace } from "../../utils/responseCache.js";
+import { refuseUnlessSuperAdmin } from "../../utils/superAdmin.js";
 import { hashPassword } from '../../utils/passwordHash.js';
 import { isValidPassword } from '../../shared/passwordPolicy.js';
 
 export const addnewAdmin = async (req, res) => {
   try {
     const { userName, phone, email, password, role = 'ADMIN' } = req.body;
+
+    if (role === 'ADMIN' && refuseUnlessSuperAdmin(req, res)) return;
 
     // 1. Verify credentials input fields
     if (!userName || !phone || !email || !password) {

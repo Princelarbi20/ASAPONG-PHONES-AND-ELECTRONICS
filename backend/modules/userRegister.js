@@ -70,6 +70,11 @@ const userRegisterSchema = new mongoose.Schema({
     otpExpires: { // Fixed: Corrected typo from otpEpires to otpExpires
         type: Date
     },
+    otpAttempts: { // Wrong guesses at the current code
+        type: Number,
+        default: 0,
+        min: 0
+    },
     otpLastSentAt: {
         type: Date,
         default: null
@@ -78,6 +83,12 @@ const userRegisterSchema = new mongoose.Schema({
         type: String,
         default: null,
         select: false
+    },
+    adminLogin: { // The emailed code for an admin sign-in that is half finished
+        challengeHash: { type: String, select: false },
+        codeHash: { type: String, select: false },
+        expiresAt: { type: Date, select: false },
+        attempts: { type: Number, select: false }
     },
     cart: [
         {
@@ -92,5 +103,6 @@ const userRegisterSchema = new mongoose.Schema({
 userRegisterSchema.index({ role: 1, createdAt: -1 });
 userRegisterSchema.index({ isSuspended: 1, createdAt: -1 });
 userRegisterSchema.index({ userName: 1, _id: 1 });
+userRegisterSchema.index({ 'adminLogin.challengeHash': 1 }, { sparse: true });
 
 export const Register = mongoose.model("Users", userRegisterSchema);

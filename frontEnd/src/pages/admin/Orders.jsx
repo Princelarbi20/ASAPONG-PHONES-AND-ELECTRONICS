@@ -281,7 +281,7 @@ export default function Orders() {
                     <DetailRow label="Method" value={selectedOrder.paymentDetails?.channel} />
                     <DetailRow label="Mobile money network" value={selectedOrder.paymentDetails?.serviceProvider} />
                     <DetailRow label="Gateway response" value={selectedOrder.paymentDetails?.gatewayResponse} />
-                    <DetailRow label="Amount paid" value={selectedOrder.paymentDetails?.amount != null ? `${formatPrice(selectedOrder.paymentDetails.amount)} ${selectedOrder.paymentDetails.currency || ''}`.trim() : null} />
+                    <DetailRow label="Amount paid" value={selectedOrder.paymentDetails?.amount != null ? formatPrice(selectedOrder.paymentDetails.amount) : null} />
                     <DetailRow label="Paid at" value={selectedOrder.paymentDetails?.paidAt ? formatDate(selectedOrder.paymentDetails.paidAt) : null} />
                   </div>
                 </div>

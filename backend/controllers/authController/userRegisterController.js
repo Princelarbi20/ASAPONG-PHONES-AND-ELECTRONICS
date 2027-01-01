@@ -2,6 +2,7 @@ import bcrypt from 'bcrypt';
 import { randomInt, randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { Register } from '../../modules/userRegister.js';
+import { ShopRequest } from '../../modules/shopRequestSchema.js';
 import { getOtpExpiryMs, OTP_RESEND_COOLDOWN_MS } from '../../config/otp.js';
 import { buildOtpEmail } from '../../utils/otpEmail.js';
 import { enqueueOtpEmail } from '../../utils/emailOutbox.js';
@@ -41,6 +42,13 @@ export const userRegisterController = async (req, res) => {
     }
     if (!isValidPassword(password)) {
       return res.status(400).json({ success: false, message: 'Password must be 8–128 characters and cannot be a commonly used password.' });
+    }
+
+    // Sign-in looks for a customer before a dealer, so a customer account with a
+    // dealer's email would lock that dealer out of their shop.
+    if (await ShopRequest.exists({ email: normalizedEmail, status: { $in: ['PENDING', 'APPROVED'] } })) {
+      logPerformance('duplicate');
+      return res.status(409).json({ success: false, message: 'This email address is already registered.' });
     }
 
     const otpStartedAt = performance.now();

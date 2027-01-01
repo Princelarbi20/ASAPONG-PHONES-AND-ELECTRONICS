@@ -10,6 +10,8 @@ services:
     environment:
       NODE_ENV: production
       PORT: "10000"
+      # nginx in the frontend container is the one proxy in front.
+      TRUST_PROXY_HOPS: "1"
     expose:
       - "10000"
 

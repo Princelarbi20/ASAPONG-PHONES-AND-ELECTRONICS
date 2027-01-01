@@ -17,7 +17,9 @@ RUN npm run build
 
 FROM nginx:alpine
 
-COPY nginx.conf /etc/nginx/templates/default.conf.template
+COPY frontEnd/nginx.conf /etc/nginx/templates/default.conf.template
+
+COPY frontEnd/security-headers.inc /etc/nginx/security-headers.inc
 
 COPY --from=build /app/frontEnd/dist /usr/share/nginx/html
 

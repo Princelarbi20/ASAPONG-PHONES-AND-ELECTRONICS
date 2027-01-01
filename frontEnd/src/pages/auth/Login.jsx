@@ -15,8 +15,49 @@ const Login = () => {
   const [formData, setFormData] = useState(initialState)
   const [isLoading, setIsLoading] = useState(false)
   const [failedLoginAttempts, setFailedLoginAttempts] = useState(0)
+  // Set while an admin still has to enter the code from their email.
+  const [challenge, setChallenge] = useState('')
+  const [code, setCode] = useState('')
   const dispatch = useDispatch()
   const navigate = useNavigate()
+
+  const finishLogin = ({ user, accountType }) => {
+    setFailedLoginAttempts(0);
+
+    // Persist display data in Redux (JWT remains stored in HttpOnly cookie)
+    dispatch(authAction.login({ user, role: user?.role, accountType }));
+    toast.success('Login successful!');
+
+    const role = user?.role?.toUpperCase();
+    if (role === 'ADMIN') {
+      navigate('/admin');
+    } else if (accountType === 'DEALER' || role === 'DEALER') {
+      navigate('/dealer');
+    } else {
+      navigate('/');
+    }
+  }
+
+  const leaveCodeStep = () => {
+    setChallenge('')
+    setCode('')
+  }
+
+  const handleCodeSubmit = async (e) => {
+    e.preventDefault()
+    setIsLoading(true)
+    try {
+      const config = await withCsrf({ withCredentials: true });
+      const { data } = await axiosInstance.post('/verify-admin-login', { challenge, code }, config);
+      finishLogin(data);
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Could not check the code. Please try again.');
+      setCode('');
+      if (error.response?.data?.restartLogin) leaveCodeStep();
+    } finally {
+      setIsLoading(false)
+    }
+  }
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -37,23 +78,13 @@ const Login = () => {
       // 1. Fetch baseline CSRF configuration with credentials enabled
       const baseConfig = await withCsrf({ withCredentials: true });
       const response = await axiosInstance.post('/user-login', formData, baseConfig);
-      const { user, accountType } = response.data;
-      setFailedLoginAttempts(0);
-
-      // 3. Persist display data in Redux (JWT remains stored in HttpOnly cookie)
-      dispatch(authAction.login({ user, role: user?.role, accountType }));
-      toast.success('Login successful!');
-
-      // 4. Role-based Navigation Matrix
-      const role = user?.role?.toUpperCase();
-      if (role === 'ADMIN') {
-        navigate('/admin');
-      } else if (accountType === 'DEALER' || role === 'DEALER') {
-        navigate('/dealer');
+      if (response.data.requiresCode) {
+        setChallenge(response.data.challenge);
+        setFormData((current) => ({ ...current, password: '' }));
+        toast.success(response.data.message);
       } else {
-        navigate('/');
+        finishLogin(response.data);
       }
-      
     } catch (error) {
       // Extract backend response error message
       const serverMessage = error.response?.data?.message || 'Login failed. Please try again.';
@@ -100,6 +131,35 @@ const Login = () => {
         </div>
 
         <div className="min-h-0 py-1">
+          {challenge ? (
+            <form onSubmit={handleCodeSubmit} className="space-y-4">
+              <label htmlFor="admin-code" className="block text-sm font-medium text-gray-700">
+                Enter the 6-digit code we sent to {formData.email.trim()}
+              </label>
+              <input
+                id="admin-code"
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                autoFocus
+                required
+                maxLength={6}
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+                className="block w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-center text-xl font-semibold tracking-[0.4em] text-gray-900 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+              />
+              <button
+                type="submit"
+                disabled={isLoading || code.length !== 6}
+                className="w-full rounded-lg bg-indigo-600 px-3 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-500 disabled:cursor-not-allowed disabled:bg-indigo-400"
+              >
+                {isLoading ? 'Checking...' : 'Finish signing in'}
+              </button>
+              <button type="button" onClick={leaveCodeStep} className="w-full text-xs font-semibold text-indigo-600 hover:text-indigo-500">
+                No code? Sign in again to get a new one
+              </button>
+            </form>
+          ) : (
           <CommonForms
             formControl={loginFormController}
             formData={formData}
@@ -108,6 +168,7 @@ const Login = () => {
             buttonText={isLoading ? 'Signing in...' : 'Sign In'}
             failedLoginAttempts={failedLoginAttempts}
           />
+          )}
         </div>
 
         <div className="pt-2 border-t border-gray-100 text-center shrink-0 space-y-1.5">

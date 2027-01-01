@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState, useRef } from "react";
 import { optimizeProductImageUrl, resolveApiAssetUrl } from '@/lib/axios';
-import { getProducts } from '@/lib/productApi';
+import { getCategoryProducts, HOME_SECTION_LIMIT } from '@/lib/productApi';
+import { loadTitleFonts } from '@/lib/titleFonts';
+import { useIsVisible, useLastSlideToLoad } from '@/lib/useIsVisible';
 import { formatPrice } from '@/lib/utils';
 import { useNavigate } from 'react-router-dom';
 import { Link } from "react-router-dom";
@@ -8,15 +10,17 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 
 const getSingleImageUrl = (imgStr) => {
   if (!imgStr) return 'https://placehold.co/600x400?text=No+Image';
-  return optimizeProductImageUrl(resolveApiAssetUrl(imgStr.replace(/\\/g, '/')));
+  return optimizeProductImageUrl(resolveApiAssetUrl(imgStr.replace(/\\/g, '/')), 400);
 };
 
 // Inner Staggered Image Slider Component for Card Images
 const ProductCardImage = ({ images, name, isItemSoldOut, index }) => {
   const [currentIndex, setCurrentIndex] = useState(0);
+  const [ref, isVisible] = useIsVisible();
+  const lastToLoad = useLastSlideToLoad(currentIndex, isVisible);
 
   useEffect(() => {
-    if (!images || images.length <= 1 || isItemSoldOut) return;
+    if (!images || images.length <= 1 || isItemSoldOut || !isVisible) return;
 
     let intervalId;
     const staggerOffsetTimeout = setTimeout(() => {
@@ -29,10 +33,10 @@ const ProductCardImage = ({ images, name, isItemSoldOut, index }) => {
       clearTimeout(staggerOffsetTimeout);
       clearInterval(intervalId);
     };
-  }, [images, isItemSoldOut, index]);
+  }, [images, isItemSoldOut, index, isVisible]);
 
   return (
-    <div className="w-full aspect-[4/3] bg-slate-50/60 rounded-lg relative overflow-hidden mb-2.5">
+    <div ref={ref} className="w-full aspect-[4/3] bg-slate-50/60 rounded-lg relative overflow-hidden mb-2.5">
       <div
         className="h-full flex transition-transform duration-700 ease-in-out"
         style={{
@@ -43,7 +47,7 @@ const ProductCardImage = ({ images, name, isItemSoldOut, index }) => {
         {images && images.length > 0 ? (
           images.map((img, i) => (
             <div key={i} className="h-full flex items-center justify-center p-1.5" style={{ width: `${100 / images.length}%` }}>
-              <img src={getSingleImageUrl(img)} alt={`${name} view ${i + 1}`} loading="lazy" decoding="async" className={`max-w-full max-h-full object-contain pointer-events-none ${isItemSoldOut ? 'opacity-60' : ''}`} />
+              {i <= lastToLoad && <img src={getSingleImageUrl(img)} alt={`${name} view ${i + 1}`} loading="lazy" decoding="async" className={`max-w-full max-h-full object-contain pointer-events-none ${isItemSoldOut ? 'opacity-60' : ''}`} />}
             </div>
           ))
         ) : (
@@ -98,19 +102,6 @@ const getCategoryCopy = (category, displayCategory) => {
     sub: "Hand-picked products at prices you'll love.",
   };
 };
-
-// Title fonts (Google Fonts). If they can't load, the system sans-serif fallback is used.
-const titleFontStyle = `
-  @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;800&family=Sora:wght@500;800&family=Playfair+Display:ital,wght@0,600;0,800;1,600;1,800&family=Space+Grotesk:wght@500;700&family=Outfit:wght@500;800&family=Manrope:wght@500;800&family=Syne:wght@500;800&family=Poppins:wght@500;800&display=swap');
-  .pl-font-jakarta { font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif; }
-  .pl-font-sora { font-family: 'Sora', ui-sans-serif, system-ui, sans-serif; }
-  .pl-font-playfair { font-family: 'Playfair Display', Georgia, 'Times New Roman', serif; }
-  .pl-font-grotesk { font-family: 'Space Grotesk', ui-sans-serif, system-ui, sans-serif; }
-  .pl-font-outfit { font-family: 'Outfit', ui-sans-serif, system-ui, sans-serif; }
-  .pl-font-manrope { font-family: 'Manrope', ui-sans-serif, system-ui, sans-serif; }
-  .pl-font-syne { font-family: 'Syne', ui-sans-serif, system-ui, sans-serif; }
-  .pl-font-poppins { font-family: 'Poppins', ui-sans-serif, system-ui, sans-serif; }
-`;
 
 // Title styles: each one has its own font, colors, weight and accent bar.
 // Full class strings are written out so Tailwind can detect them.
@@ -224,6 +215,7 @@ const ProductList = ({ category, linkTo, title, subtitle }) => {
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
   const scrollContainerRef = useRef(null);
+  const [sectionRef, isSectionVisible] = useIsVisible();
   const [isHovered, setIsHovered] = useState(false);
 
   // "phones" -> "Phones" (only the first letter is changed, so "TVs" stays "TVs")
@@ -240,10 +232,8 @@ const ProductList = ({ category, linkTo, title, subtitle }) => {
   const fetchProducts = useCallback(async () => {
     try {
       setLoading(true);
-      const { data } = await getProducts({ summary: true });
-      const allProducts = Array.isArray(data) ? data : (data.products || []);
-      const filteredProducts = allProducts.filter((product) => product.category?.toLowerCase() === category?.toLowerCase());
-      setProducts(filteredProducts.slice(0, 10));
+      const { data } = await getCategoryProducts(category, { page: 1, limit: HOME_SECTION_LIMIT });
+      setProducts(data.products || []);
     } catch (error) {
       console.error("Catalog API Fetch Failure:", error);
     } finally {
@@ -255,16 +245,18 @@ const ProductList = ({ category, linkTo, title, subtitle }) => {
     fetchProducts();
   }, [fetchProducts]);
 
+  useEffect(loadTitleFonts, []);
+
   // Container Level: Auto Scroll/Slide row layout every 3 seconds (Only active on desktop/tablet scroll view)
   useEffect(() => {
-    if (loading || products.length <= 1 || isHovered || window.innerWidth < 640) return;
+    if (loading || products.length <= 1 || isHovered || !isSectionVisible || window.innerWidth < 640) return;
 
     const autoScrollInterval = setInterval(() => {
       handleScroll('next');
     }, 3000);
 
     return () => clearInterval(autoScrollInterval);
-  }, [loading, products, isHovered]);
+  }, [loading, products, isHovered, isSectionVisible]);
 
   const handleScroll = (direction) => {
     const container = scrollContainerRef.current;
@@ -291,8 +283,7 @@ const ProductList = ({ category, linkTo, title, subtitle }) => {
   };
 
   return (
-    <div className="w-full bg-slate-50 px-3 sm:px-6 py-8 font-sans overflow-hidden">
-      <style dangerouslySetInnerHTML={{ __html: titleFontStyle }} />
+    <div ref={sectionRef} className="w-full bg-slate-50 px-3 sm:px-6 py-8 font-sans overflow-hidden">
 
       {/* Section title: centered on a soft fading gradient; font and colors depend on the category */}
       <div className={`relative mb-6 overflow-hidden rounded-3xl bg-gradient-to-r from-transparent ${theme.band} to-transparent px-4 py-7 text-center md:py-10`}>

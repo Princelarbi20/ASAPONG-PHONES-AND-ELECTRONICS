@@ -1,35 +1,20 @@
 // FIXED: Removed all asset imports to use clean, direct public string references instead
-export const profileDetails=[
-   {
+// Only list pages that have a route in App.jsx.
+export const profileDetails = [
+  {
     id: 1,
     name: "Home",
     to: "/",
   },
-   {
+  {
     id: 2,
-    name: "About Us",
-    to: "/about",
-  },
-   {
-    id:3,
     name: "My Orders",
     to: "/my-orders",
-   
   },
-   {
-    id: 4,
-    name: "Contact",
-    to: "/contact",
-  },
-    {
-    id: 5,
+  {
+    id: 3,
     name: "Cart",
-    to: "/contact",
-  },
-    {
-    id: 6,
-    name: " Wishlist",
-    to: "/wishlist",
+    to: "/cart",
   },
 ]
 
@@ -42,55 +27,55 @@ export const DestopCategories = [
     id: 1,
     name: "Phones",
     to: "/phones",
-    image: "/phones.png"
+    image: "/phones.webp"
   },
   {
     id: 2,
     name: "Laptops",
     to: "/laptops",
-    image: "/laptops.png"
+    image: "/laptops.webp"
   },
   {
     id: 3,
     name: "Accessories",
     to: "/accessories",
-    image: "/accessories.png"
+    image: "/accessories.webp"
   },
   {
     id: 4,
     name: "Television",
     to: "/television",
-    image: "/televitions.png"
+    image: "/televitions.webp"
   },
   {
     id: 5,
     name: "Fridge",
     to: "/fridge",
-    image: "/fridge.png"
+    image: "/fridge.webp"
   },
   {
     id: 6,
     name: "Speakers",
     to: "/speakers",
-    image: "/speakers.png"
+    image: "/speakers.webp"
   },
   {
     id: 7,
     name: "Appliances",
     to: "/appliances",
-    image: "/appliances.png"
+    image: "/appliances.webp"
   },
   {
     id: 8,
     name: "Air Conditions",
     to: "/air-conditions",
-    image: "/airconditions.png"
+    image: "/airconditions.webp"
   },
   {
     id: 9,
     name: "Washing Machines",
     to: "/washing-machines",
-    image: "/washingMachine.png"
+    image: "/washingMachine.webp"
   },
 ];
 

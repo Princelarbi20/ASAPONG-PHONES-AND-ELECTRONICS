@@ -3,6 +3,10 @@ import { Register } from '../modules/userRegister.js';
 import { ShopRequest } from '../modules/shopRequestSchema.js';
 import { clearAuthCookies, setAuthCookies } from '../utils/authCookies.js';
 
+// Visiting the site renews a session, but everyone signs in again after 30 days.
+// Without an end, a stolen refresh token could be renewed for ever.
+export const MAX_SESSION_SECONDS = 30 * 24 * 60 * 60;
+
 const validRoles = new Set(['USER', 'ADMIN', 'DEALER']);
 const validAccountTypes = new Set(['USER', 'DEALER']);
 
@@ -78,6 +82,12 @@ const rejectIdentity = (res, error) => {
 const refreshSession = async (req, res, next, refreshToken) => {
     try {
         const payload = jwt.verify(refreshToken, process.env.REFRESH_TOKEN_SECRET, { algorithms: ['HS256'] });
+        // Tokens issued before sst existed count from their own issue time.
+        const signedInAt = Number.isSafeInteger(payload.sst) ? payload.sst : payload.iat;
+        if (Date.now() / 1000 - signedInAt > MAX_SESSION_SECONDS) {
+            clearAuthCookies(res);
+            return res.status(401).json({ success: false, message: 'Your session has expired. Please log in again.' });
+        }
         const resolved = await resolveIdentity(payload);
         if (resolved.error) return rejectIdentity(res, resolved.error);
 
@@ -86,7 +96,7 @@ const refreshSession = async (req, res, next, refreshToken) => {
             expiresIn: process.env.ACCESS_TOKEN_EXPIRE,
             algorithm: 'HS256',
         });
-        const newRefreshToken = jwt.sign(identity, process.env.REFRESH_TOKEN_SECRET, {
+        const newRefreshToken = jwt.sign({ ...identity, sst: signedInAt }, process.env.REFRESH_TOKEN_SECRET, {
             expiresIn: process.env.REFRESH_TOKEN_EXPIRE,
             algorithm: 'HS256',
         });

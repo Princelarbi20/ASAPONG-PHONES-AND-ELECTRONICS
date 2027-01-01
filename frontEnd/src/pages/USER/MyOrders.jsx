@@ -3,7 +3,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { Link, useNavigate } from 'react-router-dom';
 import { ShoppingBag, ArrowLeft, Loader2, Calendar, Package, MapPin, CheckCircle, Clock, XCircle, CreditCard, RotateCcw } from 'lucide-react';
 import { formatPrice } from '@/lib/utils';
-import axiosInstance, { resolveApiAssetUrl } from '../../lib/axios';
+import axiosInstance, { optimizeProductImageUrl, resolveApiAssetUrl } from '../../lib/axios';
 import toast from 'react-hot-toast';
 import { authAction } from '../../redux/store';
 
@@ -25,7 +25,7 @@ export const MyOrders = () => {
     // URL parsing helper to match dynamic asset locations
     const getSingleImageUrl = (imgStr) => {
         if (!imgStr) return 'https://placehold.co/150?text=No+Image';
-        return resolveApiAssetUrl(imgStr.replace(/\\/g, '/'));
+        return optimizeProductImageUrl(resolveApiAssetUrl(imgStr.replace(/\\/g, '/')), 240);
     };
 
     // Fulfilment status colours

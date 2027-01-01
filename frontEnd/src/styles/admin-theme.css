@@ -98,3 +98,20 @@
   color: var(--admin-text) !important;
 }
 
+/* Sidebar, mobile drawer and top bar text, which the "main" rules above do not reach. */
+#admin-dashboard[data-theme="dark"] :is(aside, header, [role="dialog"]) .text-slate-900 {
+  color: var(--admin-text);
+}
+
+#admin-dashboard[data-theme="dark"] :is(aside, header, [role="dialog"]) :is(.text-slate-600, .text-slate-500) {
+  color: var(--admin-muted);
+}
+
+#admin-dashboard[data-theme="dark"] :is(aside, header, [role="dialog"]) :is(a, button)[class*="hover:bg-slate-100"]:hover {
+  color: var(--admin-text);
+  background-color: var(--admin-surface-raised);
+}
+
+#admin-dashboard[data-theme="dark"] .admin-nav-link[aria-current="page"] {
+  background-color: #29364a;
+}

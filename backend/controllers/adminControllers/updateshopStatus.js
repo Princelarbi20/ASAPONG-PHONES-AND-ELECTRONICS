@@ -3,7 +3,7 @@ import { ShopRequest } from "../../modules/shopRequestSchema.js";
 export const updateshopStatus = async (req, res) => {
     try {
         // 1. Fix: Get shopName from req.body, not res.body
-        const { shopName, status } = req.body; 
+        const { shopName, status, adminNotes = [] } = req.body; 
          
         if(!shopName || !status){
                return res.status(400).json({
@@ -27,6 +27,8 @@ export const updateshopStatus = async (req, res) => {
             findShop.status = status;
             findShop.tokenVersion = (findShop.tokenVersion || 0) + 1;
         }
+        // Keep earlier notes so the review history is not lost.
+        if (adminNotes.length) findShop.adminNotes.push(...adminNotes.map((note) => note.trim()));
         await findShop.save();
 
         // 5. Return success after a successful database update

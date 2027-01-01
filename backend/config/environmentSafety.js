@@ -1,4 +1,25 @@
+import { isProductionDeployment } from './deploymentEnvironment.js';
+
 const isTest = () => process.env.NODE_ENV === 'test';
+
+// A live site must not start with secrets that can be guessed, or with one secret
+// doing two jobs: a 7-day refresh token would then also work as an access token.
+export const assertProductionSecrets = () => {
+  if (!isProductionDeployment()) return;
+  const names = ['ACCESS_TOKEN_SECRET', 'REFRESH_TOKEN_SECRET', ...(process.env.CSRF_SECRET ? ['CSRF_SECRET'] : [])];
+  for (const name of names) {
+    if (String(process.env[name] || '').length < 32) throw new Error(`${name} must be at least 32 characters in production.`);
+  }
+  if (new Set(names.map((name) => process.env[name])).size !== names.length) {
+    throw new Error(`${names.join(', ')} must all be different in production.`);
+  }
+};
+
+export const getTrustedProxyHops = () => {
+  const value = process.env.TRUST_PROXY_HOPS?.trim() || '1';
+  if (!/^[0-9]$/.test(value)) throw new Error('TRUST_PROXY_HOPS must be a whole number from 0 to 9.');
+  return Number(value);
+};
 
 export const getDatabaseUri = () => {
   if (!isTest()) return process.env.MONGO_URI;

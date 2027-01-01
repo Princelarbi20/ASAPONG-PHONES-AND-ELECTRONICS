@@ -1,18 +1,24 @@
-import { Product } from "../../modules/productSchema.js";
+import { CATEGORY_COLLATION, Product } from "../../modules/productSchema.js";
 import { getPagination, paginationResult } from "../../utils/pagination.js";
 import { performance } from 'node:perf_hooks';
 
-const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+export const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-export const getAllProducts = async (req, res) => {
+// Catalog cards/navigation do not need descriptions, specifications,
+// upload identifiers, or other detail-page fields.
+export const PRODUCT_SUMMARY_FIELDS = 'name price oldPrice images stock brand category subcategory newArrival status isBestSelling isDealOfTheWeek isSpeedShopping';
+
+const listProducts = async (req, res, baseFilter) => {
   try {
     const paginated = req.query.page !== undefined || req.query.limit !== undefined;
-    const filter = {};
+    const filter = { ...baseFilter };
     const category = String(req.query.category || "").trim();
     const search = String(req.query.search || "").trim().slice(0, 100);
     if (category && category.toLowerCase() !== "all") {
-      filter.category = new RegExp(`^${escapeRegex(category)}$`, "i");
+      filter.category = category;
     }
+    if (req.query.newArrival === 'true') filter.newArrival = true;
+    const queryOptions = filter.category ? { collation: CATEGORY_COLLATION } : {};
     if (search) {
       const searchRegex = new RegExp(escapeRegex(search), "i");
       filter.$or = [{ name: searchRegex }, { brand: searchRegex }];
@@ -24,11 +30,8 @@ export const getAllProducts = async (req, res) => {
         ? { brand: -1, createdAt: -1 }
         : { createdAt: -1, _id: -1 };
 
-    // Catalog cards/navigation do not need descriptions, specifications,
-    // upload identifiers, or other detail-page fields.
-    const summaryProjection = 'name price oldPrice images stock brand category subcategory newArrival status isBestSelling isDealOfTheWeek isSpeedShopping';
-    let productsQuery = Product.find(filter);
-    if (req.query.summary === 'true') productsQuery = productsQuery.select(summaryProjection);
+    let productsQuery = Product.find(filter, null, queryOptions);
+    if (req.query.summary === 'true') productsQuery = productsQuery.select(PRODUCT_SUMMARY_FIELDS);
     productsQuery = productsQuery.sort(sort);
     let total;
     let pagination;
@@ -38,7 +41,7 @@ export const getAllProducts = async (req, res) => {
       const queryStartedAt = performance.now();
       const [products, matchingCount] = await Promise.all([
         productsQuery.lean(),
-        Product.countDocuments(filter),
+        Product.countDocuments(filter, queryOptions),
       ]);
       req.productListDbMs = Number((performance.now() - queryStartedAt).toFixed(1));
       req.productListResultCount = products.length;
@@ -80,8 +83,18 @@ export const getAllProducts = async (req, res) => {
     console.error('Error fetching products:', error.message);
     res.status(500).json({
       success: false,
-      message: 'Server Error: Unable to fetch inventory data.',
-      error: error.message
+      message: 'Server Error: Unable to fetch inventory data.'
     });
   }
+};
+
+// The shop: customers only ever see approved products.
+export const getAllProducts = (req, res) => listProducts(req, res, { status: 'APPROVED' });
+
+// The admin page: every product, optionally narrowed to one status.
+// Old products saved without a status are hidden from the shop, so they count as pending.
+export const getAdminProducts = (req, res) => {
+  const { status } = req.query;
+  if (!status) return listProducts(req, res, {});
+  return listProducts(req, res, { status: status === 'PENDING' ? { $in: ['PENDING', null] } : status });
 };

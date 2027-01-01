@@ -32,7 +32,7 @@ export const updateCartQuantityController = async (req, res, next) => {
     }
 
     // 3. Stock Level Guard: Fetch product stock directly from the database registry
-    const product = await Product.findById(productId).select("stock name");
+    const product = await Product.findOne({ _id: productId, status: "APPROVED" }).select("stock name");
     if (!product) {
       return res.status(404).json({
         success: false,

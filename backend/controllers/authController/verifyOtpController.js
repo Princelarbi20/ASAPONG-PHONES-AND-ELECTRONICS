@@ -1,5 +1,6 @@
 import bcrypt from "bcrypt";
 import { Register } from "../../modules/userRegister.js";
+import { MAX_OTP_ATTEMPTS } from "../../config/otp.js";
 import { issueAuthTokens } from "../../utils/issueAuthTokens.js";
 import { performance } from 'node:perf_hooks';
 
@@ -22,27 +23,32 @@ export const verifyOtpController = async (req, res) => {
         const user = await Register.findOne({ email: email.toLowerCase().trim() }).select('+otp');
         console.info('[performance] otp_verification', JSON.stringify({ requestId: req.id, operation: 'userLookupMs', durationMs: Number((performance.now() - lookupStartedAt).toFixed(1)) }));
 
-        if (!user) {
-            return res.status(404).json({
-                success: false,
-                message: "User not found."
-            });
-        }
-
-        // 3. Check if user is already verified
-        if (user.isVerified) {
-            return res.status(400).json({
-                success: false,
-                message: "User account is already verified."
-            });
-        }
-
-        // 4. Check if OTP has expired
+        // 3. One answer for unknown, already verified, and expired, so this page
+        // cannot be used to find out who has an account.
         const verifiedAt = new Date();
-        if (!user.otpExpires || verifiedAt > user.otpExpires) {
+        if (!user || user.isVerified || !user.otp || !user.otpExpires || verifiedAt > user.otpExpires) {
             return res.status(400).json({
                 success: false,
                 message: "OTP has expired. Please request a new one."
+            });
+        }
+
+        // 4. Use up one attempt before checking the code, so many guesses sent at
+        // the same moment cannot get past the limit.
+        const attempt = await Register.updateOne(
+            {
+                _id: user._id,
+                isVerified: false,
+                otp: user.otp,
+                otpExpires: { $gt: verifiedAt },
+                otpAttempts: { $not: { $gte: MAX_OTP_ATTEMPTS } },
+            },
+            { $inc: { otpAttempts: 1 } }
+        );
+        if (attempt.modifiedCount !== 1) {
+            return res.status(429).json({
+                success: false,
+                message: "Too many incorrect codes. Please request a new one."
             });
         }
 
@@ -69,7 +75,7 @@ export const verifyOtpController = async (req, res) => {
                 otpExpires: { $gt: verifiedAt },
             },
             {
-                $set: { isVerified: true, otp: null, otpExpires: null },
+                $set: { isVerified: true, otp: null, otpExpires: null, otpAttempts: 0 },
             }
         );
         console.info('[performance] otp_verification', JSON.stringify({ requestId: req.id, operation: 'totalMs', durationMs: Number((performance.now() - startedAt).toFixed(1)) }));

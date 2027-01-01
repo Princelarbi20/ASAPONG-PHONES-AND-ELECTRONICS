@@ -2,16 +2,13 @@ import fs from "node:fs";
 import path from "node:path";
 import multer from "multer";
 import { v2 as cloudinary } from "cloudinary";
-import { fileURLToPath } from "url";
+import { createUploadFileName } from "../utils/uploadFileName.js";
+import { productUploadDir } from "../utils/productImageFiles.js";
 import { hasImageSignature } from "../utils/fileSignatures.js";
 import { trackLocalUpload } from "../utils/uploadCleanup.js";
 import { createCloudinaryMulterStorage, createSignatureInspector } from "../utils/cloudinaryMulterStorage.js";
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const uploadDir = process.env.NODE_ENV === 'test'
-  ? path.resolve(process.env.TEST_UPLOAD_DIR || path.join(__dirname, '..', '..', '.test-uploads', 'products'))
-  : path.join(__dirname, "..", "uploads", "products");
+const uploadDir = productUploadDir;
 const allowedImageMimeTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 export const inspectImageStream = () => {
@@ -43,8 +40,7 @@ const cloudinaryStorage = cloudinaryConfigured
 const diskStorage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, uploadDir),
   filename: (req, file, cb) => {
-    const safeName = file.originalname.replace(/\s+/g, "-").replace(/[^a-zA-Z0-9.-]/g, "");
-    const filename = `${Date.now()}-${Math.round(Math.random() * 1e9)}-${safeName}`;
+    const filename = createUploadFileName(file.mimetype);
     trackLocalUpload(req, path.join(uploadDir, filename));
     cb(null, filename);
   },
@@ -52,7 +48,7 @@ const diskStorage = multer.diskStorage({
 
 export const upload = multer({
   storage: cloudinaryStorage || diskStorage,
-  limits: { fileSize: 5 * 1024 * 1024 },
+  limits: { fileSize: 5 * 1024 * 1024, files: 16, fields: 40, parts: 60, fieldSize: 256 * 1024 },
   fileFilter: (req, file, cb) => {
     if (allowedImageMimeTypes.has(file.mimetype)) {
       cb(null, true);

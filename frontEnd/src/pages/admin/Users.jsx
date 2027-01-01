@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useSelector } from 'react-redux';
 import axiosInstance from '../../lib/axios';
 import { Loader2, AlertCircle, X, Shield, Calendar, Mail, User, Phone, LogIn, Search, ArrowDown, ArrowUp, RotateCcw } from 'lucide-react';
 import SuspendUser from './SuspendUser';
@@ -13,6 +14,8 @@ const SortButton = ({ field, sort, onToggle, children }) => (
 );
 
 export default function Users() {
+  const isSuperAdmin = useSelector((state) => Boolean(state.auth?.user?.isSuperAdmin));
+  const currentUserId = useSelector((state) => state.auth?.user?.id);
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
@@ -156,7 +159,11 @@ export default function Users() {
                       </td>
                       <td className="whitespace-nowrap px-6 py-4">{user.createdAt ? new Date(user.createdAt).toLocaleDateString() : '—'}</td>
                       <td className="px-6 py-4 text-right" onClick={(e) => e.stopPropagation()}>
-                        {(user.status === 'Active' || !user.isSuspended) ? (
+                        {id === currentUserId ? (
+                          <span className="text-xs text-gray-400">You</span>
+                        ) : user.role === 'ADMIN' && !isSuperAdmin ? (
+                          <span className="text-xs text-gray-400">Super-admin only</span>
+                        ) : (user.status === 'Active' || !user.isSuspended) ? (
                           <SuspendUser userId={id} onSuspended={() => changeStatusInState(id, 'Suspended')} />
                         ) : (
                           <UnsuspendUser userId={id} onUnsuspended={() => changeStatusInState(id, 'Active')} />

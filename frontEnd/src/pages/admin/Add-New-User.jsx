@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useSelector } from 'react-redux';
 import axiosInstance from '../../lib/axios';
 import { Eye, EyeOff } from 'lucide-react';
 import { isValidPassword } from '../../../../shared/passwordPolicy.js';
@@ -6,12 +7,13 @@ import PasswordStrengthIndicator from '@/component/PasswordStrengthIndicator';
 
 // Get backend base URL from Vite environment variables with a fallback
 export const AddNewUser = () => {
+  const isSuperAdmin = useSelector((state) => Boolean(state.auth?.user?.isSuperAdmin));
   const [formData, setFormData] = useState({
     userName: '',
     phone: '',
     email: '',
     password: '',
-    role: 'ADMIN' // Keeps your default value
+    role: isSuperAdmin ? 'ADMIN' : 'USER'
   });
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -162,7 +164,7 @@ export const AddNewUser = () => {
                 value={formData.role}
                 onChange={handleChange}
               >
-                <option value="ADMIN">Admin</option>
+                {isSuperAdmin && <option value="ADMIN">Admin</option>}
                 <option value="USER">User</option>
               </select>
             </div>

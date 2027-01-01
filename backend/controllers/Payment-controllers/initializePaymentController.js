@@ -160,11 +160,9 @@ export const initializePaymentController = async (req, res) => {
     }
 
     if (!response.ok || !data.status) {
-      // Shows exactly which key and URL the server used
       console.error("Paystack initialize failed:", {
         httpStatus: response.status,
         paystackMessage: data.message,
-        keyUsed: config.masked,
         url: `${config.baseUrl}/transaction/initialize`,
       });
 
@@ -177,12 +175,10 @@ export const initializePaymentController = async (req, res) => {
         },
       });
 
-      return res.status(response.ok ? 400 : response.status).json({
+      // The reason is in the log; customers only need to know it did not start.
+      return res.status(502).json({
         success: false,
-        message:
-          data.message === "Invalid key"
-            ? "Payment service key is invalid. Please contact support."
-            : data.message || "Failed to initialize payment.",
+        message: "Payment could not be started. Please try again or contact support.",
       });
     }
 

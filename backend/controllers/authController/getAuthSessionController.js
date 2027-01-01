@@ -1,4 +1,5 @@
 import { Register } from "../../modules/userRegister.js";
+import { isSuperAdmin } from "../../utils/superAdmin.js";
 import { ShopRequest } from "../../modules/shopRequestSchema.js";
 
 export const getAuthSessionController = async (req, res, next) => {
@@ -19,6 +20,7 @@ export const getAuthSessionController = async (req, res, next) => {
           email: customer.email,
           phone: customer.phone,
           role: customer.role,
+          isSuperAdmin: isSuperAdmin(customer),
           isVerified: customer.isVerified,
           isSuspended: customer.isSuspended,
           cart: customer.cart,

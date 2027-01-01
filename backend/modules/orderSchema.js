@@ -33,6 +33,8 @@ const orderSchema = new mongoose.Schema(
           ref: "Product",
           required: true,
         },
+        // Which dealer sold this item; missing for the shop's own products.
+        dealerId: { type: mongoose.Schema.Types.ObjectId, ref: "ShopRequest" },
         name: { type: String, required: true, trim: true, minlength: 1, maxlength: 120 },
         image: { type: String, maxlength: 2048 },
         price: { type: Number, required: true, min: 0, max: 100000000, validate: Number.isInteger },
@@ -106,6 +108,7 @@ const orderSchema = new mongoose.Schema(
 );
 
 orderSchema.index({ createdAt: -1, _id: -1 });
+orderSchema.index({ "items.dealerId": 1, createdAt: -1, _id: -1 });
 // Supports the customer history filter and stable newest-first pagination.
 orderSchema.index({ user: 1, createdAt: -1, _id: -1 });
 orderSchema.index({ status: 1, createdAt: -1 });

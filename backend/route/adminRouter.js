@@ -8,7 +8,8 @@ import { updateProductController } from "../controllers/adminControllers/updateP
 import { deleteProductController } from "../controllers/adminControllers/deleteProductController.js";
 import { suspendUserController } from "../controllers/adminControllers/suspendUserController.js";
 import { unsuspendUserController } from "../controllers/adminControllers/unsuspendUserController.js";
-import { getAllProducts } from "../controllers/adminControllers/getAllProductsController.js";
+import { getAdminProducts } from "../controllers/adminControllers/getAllProductsController.js";
+import { updateProductStatusController } from "../controllers/adminControllers/updateProductStatusController.js";
 import  getAllShopRequests from "../controllers/adminControllers/getAllShopRequests.js";
 import { updateshopStatus } from "../controllers/adminControllers/updateshopStatus.js";
 import { addnewAdmin } from "../controllers/adminControllers/addnewAdmin.js";
@@ -20,6 +21,7 @@ import { getPaymentTransactionsController } from "../controllers/adminController
 import { verifyToken} from "../middleware/verifyToken.js";
 import isAdmin from "../middleware/isAdmin.js";
 import { refreshToken } from "../middleware/refreshToken.js";
+import { uploadLimiter } from "../middleware/loginLimitation.js";
 import { upload } from "../middleware/upload.js";
 import { validateImages } from "../middleware/validateUploadedFiles.js";
 import express from "express"
@@ -42,10 +44,12 @@ const validateDashboardRange = validateRequest({ query: { days: (value) => ['7',
 const cacheAdminDashboard = cacheJsonResponse({ namespace: CACHE_NAMESPACES.adminDashboard, privateScope: 'admin', ttlSeconds: 15 });
 adminRouter.get("/dashboard-charts",verifyToken,refreshToken,isAdmin,validateDashboardRange,cacheAdminDashboard,getDashboardStatsController);
 // Admin Product Management
-const productBody = { "name*": v.shortText, "description*": v.longText, "price*": v.price, "category*": v.shortText, "stock*": v.stock, brand: v.shortText, rating: v.rating, shopId: (value) => typeof value === 'string' && value.length <= 100, specifications: v.specifications, newArrival: v.boolean };
+const productBody = { "name*": v.shortText, "description*": v.longText, "price*": v.price, "category*": v.shortText, "stock*": v.stock, brand: v.shortText, rating: v.rating, shopId: (value) => typeof value === 'string' && value.length <= 100, specifications: v.specifications, newArrival: v.boolean, oldPrice: (value) => value === '' || v.price(value), isDealOfTheWeek: v.boolean, isSpeedShopping: v.boolean, isBestSelling: v.boolean };
 const updateProductBody = { ...productBody, existingImages: (value) => typeof value === 'string' && value.length <= 10000 && (() => { try { const parsed = JSON.parse(value); return Array.isArray(parsed) && parsed.length <= 16 && parsed.every((item) => typeof item === 'string' && item.length <= 2048); } catch { return false; } })() };
-adminRouter.post("/products",verifyToken,refreshToken,isAdmin,upload.array("images", 16), validateImages, validateRequest({ body: productBody, query: {} }), addProductController);
-adminRouter.put("/products-update/:id",verifyToken,refreshToken,isAdmin,upload.array("images", 6),validateImages,validateRequest({ params: { "id*": v.objectId }, body: updateProductBody, query: {} }),updateProductController);
+adminRouter.get("/admin-products", verifyToken, refreshToken, isAdmin, validatePaginationQuery, validateRequest({ query: { ...paginationQueryFields, category: (value) => typeof value === 'string' && value.length <= 100, search: (value) => typeof value === 'string' && value.length <= 100, brandSort: (value) => ['none', 'asc', 'desc'].includes(value), status: (value) => ['PENDING', 'APPROVED', 'REJECTED'].includes(value) }, body: {} }), getAdminProducts);
+adminRouter.put("/products-status/:id", verifyToken, refreshToken, isAdmin, validateRequest({ params: { "id*": v.objectId }, body: { "status*": (value) => ['APPROVED', 'REJECTED'].includes(value) }, query: {} }), updateProductStatusController);
+adminRouter.post("/products",verifyToken,refreshToken,isAdmin,uploadLimiter,upload.array("images", 16), validateImages, validateRequest({ body: productBody, query: {} }), addProductController);
+adminRouter.put("/products-update/:id",verifyToken,refreshToken,isAdmin,uploadLimiter,upload.array("images", 6),validateImages,validateRequest({ params: { "id*": v.objectId }, body: updateProductBody, query: {} }),updateProductController);
 adminRouter.delete("/products-delete/:id",verifyToken,refreshToken,isAdmin,validateRequest({ params: { "id*": v.objectId }, query: {}, body: {} }),deleteProductController);
 adminRouter.get("/get-order/:id", verifyToken, refreshToken, isAdmin, validateRequest({ params: { "id*": v.objectId }, query: {}, body: {} }), getOrder);
 
@@ -57,7 +61,7 @@ adminRouter.get("/transactions", verifyToken, refreshToken, isAdmin, validatePag
 
 // Admin Shop & Management
 adminRouter.get("/get-shop-request",verifyToken,refreshToken,isAdmin,validateNoInputRequest,getAllShopRequests);
-adminRouter.put("/update-shop-status",verifyToken,refreshToken,isAdmin,validateRequest({ body: { "shopName*": v.shortText, "status*": (value) => ['PENDING', 'APPROVED', 'REJECTED'].includes(value) }, query: {} }),updateshopStatus);
+adminRouter.put("/update-shop-status",verifyToken,refreshToken,isAdmin,validateRequest({ body: { "shopName*": v.shortText, "status*": (value) => ['PENDING', 'APPROVED', 'REJECTED'].includes(value), adminNotes: (value) => Array.isArray(value) && value.length <= 10 && value.every(v.longText) }, query: {} }),updateshopStatus);
 adminRouter.get("/all-shops", verifyToken, refreshToken, isAdmin, validateNoInputRequest, allShops);
 adminRouter.post("/add-new-admin", verifyToken, refreshToken, isAdmin, validateRequest({ body: { "userName*": v.name, "phone*": v.phone, "email*": v.email, "password*": v.password, role: (value) => ['ADMIN', 'USER'].includes(value) }, query: {} }), addnewAdmin);
 adminRouter.post("/get-all-admin", verifyToken, refreshToken, isAdmin, validateRequest({ body: {}, query: {} }), getallAdmin);

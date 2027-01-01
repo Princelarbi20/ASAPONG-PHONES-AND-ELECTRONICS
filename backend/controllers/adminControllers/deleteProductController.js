@@ -1,8 +1,8 @@
 
 import { Product } from "../../modules/productSchema.js";
 import fs from "fs";
-import path from "path";
 import { destroyCloudinaryAsset, destroyCloudinaryAssetByPublicId, isCloudinaryUrl } from "../../utils/cloudinaryHelpers.js";
+import { resolveProductImageFile } from "../../utils/productImageFiles.js";
 import { CACHE_NAMESPACES, invalidateCacheNamespace } from "../../utils/responseCache.js";
 
 export const deleteProductController = async (req, res, next) => {
@@ -51,8 +51,9 @@ export const deleteProductController = async (req, res, next) => {
             console.error(`Failed to delete Cloudinary asset by URL: ${imagePath}`, deleteErr);
           }
         } else {
-          const fullPath = path.resolve(imagePath);
-          if (fs.existsSync(fullPath)) {
+          // Only files inside the product upload folder may ever be removed.
+          const fullPath = resolveProductImageFile(imagePath);
+          if (fullPath && fs.existsSync(fullPath)) {
             fs.unlink(fullPath, (err) => {
               if (err) {
                 console.error(`Failed to delete file: ${fullPath}`, err);

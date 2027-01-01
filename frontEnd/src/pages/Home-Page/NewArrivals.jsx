@@ -2,15 +2,17 @@ import React, { useEffect, useState } from 'react'
 import Title from '@/component/Title'
 import { optimizeProductImageUrl, resolveApiAssetUrl } from '@/lib/axios'
 import { getProducts } from '@/lib/productApi'
+import { useIsVisible, useLastSlideToLoad } from '@/lib/useIsVisible'
 import { useNavigate } from 'react-router-dom'
 import { formatPrice } from '@/lib/utils'
 
+const MAX_NEW_ARRIVALS = 12
 const SLIDE_INTERVAL_MS = 3000
 const SLIDE_DURATION_MS = 700 // keep in sync with duration-700 below
 
 const getSingleImageUrl = (imgStr) => {
   if (!imgStr) return 'https://placehold.co/600x400?text=No+Image';
-  return optimizeProductImageUrl(resolveApiAssetUrl(imgStr.replace(/\\/g, '/')));
+  return optimizeProductImageUrl(resolveApiAssetUrl(imgStr.replace(/\\/g, '/')), 480);
 };
 
 // Card image area. With more than one image it slides to the next one every few seconds.
@@ -24,10 +26,12 @@ const ProductCardImage = ({ images, name, isItemSoldOut, index }) => {
 
   const [position, setPosition] = useState(0)
   const [animate, setAnimate] = useState(true)
+  const [ref, isVisible] = useIsVisible()
+  const lastToLoad = useLastSlideToLoad(position, isVisible)
 
   // Auto-advance. Each card starts at a slightly different time so they don't all move together.
   useEffect(() => {
-    if (!hasMultiple || isItemSoldOut) return
+    if (!hasMultiple || isItemSoldOut || !isVisible) return
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
 
     let intervalId
@@ -42,7 +46,7 @@ const ProductCardImage = ({ images, name, isItemSoldOut, index }) => {
       clearTimeout(startId)
       clearInterval(intervalId)
     }
-  }, [hasMultiple, isItemSoldOut, count, index])
+  }, [hasMultiple, isItemSoldOut, count, index, isVisible])
 
   // When the clone of the first image is reached, jump back to the real first image without animation.
   useEffect(() => {
@@ -70,7 +74,7 @@ const ProductCardImage = ({ images, name, isItemSoldOut, index }) => {
   const activeDot = position % count
 
   return (
-    <div className="w-full aspect-square bg-slate-50 rounded-xl relative overflow-hidden mb-4">
+    <div ref={ref} className="w-full aspect-square bg-slate-50 rounded-xl relative overflow-hidden mb-4">
       <div
         className={`flex h-full w-full ${animate ? 'transition-transform duration-700 ease-in-out motion-reduce:transition-none' : ''}`}
         style={{ transform: `translateX(-${position * 100}%)` }}
@@ -79,7 +83,7 @@ const ProductCardImage = ({ images, name, isItemSoldOut, index }) => {
           const isClone = hasMultiple && i === count
           return (
             <div key={i} className="h-full w-full shrink-0 flex items-center justify-center p-3" aria-hidden={isClone}>
-              <img
+              {i <= lastToLoad && <img
                 src={getSingleImageUrl(img)}
                 alt={isClone ? '' : hasMultiple ? `${name} view ${i + 1}` : name}
                 loading="lazy"
@@ -89,7 +93,7 @@ const ProductCardImage = ({ images, name, isItemSoldOut, index }) => {
                   e.currentTarget.src = 'https://placehold.co/600x400?text=No+Image'
                 }}
                 className={`max-w-full max-h-full object-contain pointer-events-none transform group-hover:scale-105 transition duration-500 ${isItemSoldOut ? 'opacity-60' : ''}`}
-              />
+              />}
             </div>
           )
         })}
@@ -125,7 +129,7 @@ const NewArrivals = () => {
   const fetchProduct = async () => {
     try {
       setLoading(true)
-      const response = await getProducts({ summary: true });
+      const response = await getProducts({ summary: true, newArrival: true, page: 1, limit: MAX_NEW_ARRIVALS });
 
       let allProduct = [];
       if (response.data && Array.isArray(response.data.products)) {
@@ -134,8 +138,7 @@ const NewArrivals = () => {
         allProduct = response.data;
       }
 
-      const filteredNewArrivals = allProduct.filter(product => product.newArrival === true)
-      setNewArrivals(filteredNewArrivals)
+      setNewArrivals(allProduct)
 
     } catch (error) {
       console.error("Catalog API Fetch Failure:", error)

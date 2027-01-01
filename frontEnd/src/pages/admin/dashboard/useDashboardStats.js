@@ -3,8 +3,8 @@ import { fetchDashboardStats, getErrorMessage } from "./dashboardApi";
 
 export const RANGE_OPTIONS = [7, 30, 90];
 
-// Loads /dashboard-stats and reloads automatically whenever the selected range changes.
-const useDashboardStats = (initialDays = 30) => {
+// Loads the dashboard statistics (the admin ones unless a url is given) and reloads automatically whenever the selected range changes.
+const useDashboardStats = (initialDays = 30, url = "/dashboard-stats") => {
   const [days, setDays] = useState(initialDays);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -17,7 +17,7 @@ const useDashboardStats = (initialDays = 30) => {
     setLoading(true);
     setError(null);
 
-    fetchDashboardStats(days, controller.signal)
+    fetchDashboardStats(days, controller.signal, url)
       .then((response) => {
         setData(response);
         setUpdatedAt(new Date());
@@ -32,7 +32,7 @@ const useDashboardStats = (initialDays = 30) => {
 
     // a newer request (range change, refresh, unmount) cancels the previous one
     return () => controller.abort();
-  }, [days, reloadKey]);
+  }, [days, reloadKey, url]);
 
   const refetch = useCallback(() => setReloadKey((key) => key + 1), []);
 

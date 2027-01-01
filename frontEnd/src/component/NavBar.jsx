@@ -1,6 +1,8 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { NavLink, Link, useNavigate } from "react-router-dom";
 import { useSelector, useDispatch } from "react-redux";
+import toast from 'react-hot-toast';
+import axiosInstance from '@/lib/axios';
 import { getProducts } from '@/lib/productApi';
 import { authAction } from "../redux/store";
 import Logo from "./Logo";
@@ -12,11 +14,15 @@ import {
   Package, LayoutDashboard, Settings, UserCheck, Heart, HelpCircle
 } from "lucide-react";
 
+const SEARCH_DEBOUNCE_MS = 250;
+const MAX_SUGGESTIONS = 8;
+
 const Navbar = ({ globalSearchQuery, setGlobalSearchQuery }) => {
   const [isVisible, setIsvisible] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("profile");
-  const [allProducts, setAllProducts] = useState([]);
+  const [isSearching, setIsSearching] = useState(false);
+  const openFirstMatchRef = useRef(false); // Enter was pressed before the results arrived
   const [matchedSuggestions, setMatchedSuggestions] = useState([]);
   const [showSearchSuggestions, setShowSearchSuggestions] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
@@ -42,21 +48,33 @@ const Navbar = ({ globalSearchQuery, setGlobalSearchQuery }) => {
     };
   }, [isMenuOpen, isVisible]);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      // The server must clear the login cookies, or a refresh signs the user back in.
+      await axiosInstance.post('/user-log-out');
+    } catch (error) {
+      // 401 means the session had already ended, so finish signing out here.
+      if (error.response?.status !== 401) {
+        toast.error(error.response?.data?.message || 'Could not sign out. Please try again.');
+        return;
+      }
+    }
     dispatch(authAction.logout());
     setIsMenuOpen(false);
     setIsvisible(false);
     navigate("/auth/login");
   };
 
+  const openSuggestion = (product) => {
+    navigate(`/product-details/${product._id || product.id}`);
+    updateSearchValue('');
+    setShowSearchSuggestions(false);
+  };
+
   const handleSearchKeyDown = (e) => {
-    if (e.key === 'Enter') {
-      if (matchedSuggestions.length > 0) {
-        navigate(`/product-details/${matchedSuggestions[0]._id || matchedSuggestions[0].id}`);
-        updateSearchValue('');
-        setShowSearchSuggestions(false);
-      }
-    }
+    if (e.key !== 'Enter') return;
+    if (isSearching) openFirstMatchRef.current = true;
+    else if (matchedSuggestions.length > 0) openSuggestion(matchedSuggestions[0]);
   };
 
   const updateSearchValue = (value) => {
@@ -68,28 +86,39 @@ const Navbar = ({ globalSearchQuery, setGlobalSearchQuery }) => {
 
   const handleSearchInput = (value) => {
     updateSearchValue(value);
-    const query = value?.trim().toLowerCase() || "";
-
-    if (!query) {
-      setMatchedSuggestions([]);
-      setShowSearchSuggestions(false);
-      return;
-    }
-
-    const matches = allProducts
-      .filter((product) => {
-        const name = product?.name || "";
-        const brand = product?.brand || "";
-        return (
-          name.toLowerCase().includes(query) ||
-          brand.toLowerCase().includes(query)
-        );
-      })
-      .slice(0, 8);
-
-    setMatchedSuggestions(matches);
-    setShowSearchSuggestions(true);
+    setShowSearchSuggestions(Boolean(value.trim()));
   };
+
+  const searchQuery = (typeof globalSearchQuery === 'string' ? globalSearchQuery : searchTerm)
+    .trim().toLowerCase().slice(0, 100);
+
+  // Ask the server for matches once typing pauses; `active` drops outdated replies.
+  useEffect(() => {
+    openFirstMatchRef.current = false;
+    setMatchedSuggestions([]);
+    setIsSearching(Boolean(searchQuery));
+    if (!searchQuery) return undefined;
+
+    let active = true;
+    const timer = setTimeout(async () => {
+      let matches = [];
+      try {
+        const { data } = await getProducts({ summary: true, search: searchQuery, page: 1, limit: MAX_SUGGESTIONS });
+        matches = data?.products || [];
+      } catch (err) {
+        console.error('Could not load product suggestions:', err);
+      }
+      if (!active) return;
+      setMatchedSuggestions(matches);
+      setIsSearching(false);
+      if (openFirstMatchRef.current && matches.length > 0) openSuggestion(matches[0]);
+    }, SEARCH_DEBOUNCE_MS);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [searchQuery]);
 
   const openCategoryDrawer = () => {
     setActiveTab("category");
@@ -131,20 +160,6 @@ const Navbar = ({ globalSearchQuery, setGlobalSearchQuery }) => {
       <ChevronRight className="w-3.5 h-3.5 opacity-60" />
     </Link>
   );
-
-  useEffect(() => {
-    const fetchAllProducts = async () => {
-      try {
-        const response = await getProducts({ summary: true });
-        const products = response.data?.products || response.data || [];
-        setAllProducts(Array.isArray(products) ? products : []);
-      } catch (err) {
-        console.error('Could not load product suggestions:', err);
-      }
-    };
-
-    fetchAllProducts();
-  }, []);
 
   const getDynamicLinkIcon = (name, customColorClass = "text-slate-400") => {
     const cleanName = name?.toLowerCase() || "";
@@ -203,11 +218,7 @@ const Navbar = ({ globalSearchQuery, setGlobalSearchQuery }) => {
                     <button
                       key={`${id ?? 'product'}-${index}`}
                       type="button"
-                      onClick={() => {
-                        updateSearchValue('');
-                        setShowSearchSuggestions(false);
-                        navigate(`/product-details/${id}`);
-                      }}
+                      onClick={() => openSuggestion(product)}
                       className="w-full text-left px-4 py-3 hover:bg-red-50 transition-colors border-b border-gray-100 last:border-b-0"
                     >
                       <div className="text-sm font-semibold text-gray-900 truncate">{product.name}</div>
@@ -215,6 +226,8 @@ const Navbar = ({ globalSearchQuery, setGlobalSearchQuery }) => {
                     </button>
                   );
                 })
+              ) : isSearching ? (
+                <div className="px-4 py-4 text-center text-sm text-gray-500">Searching...</div>
               ) : (
                 <div className="px-4 py-4 text-center text-sm font-semibold text-red-500 bg-red-50/30">
                   Product Not Available
@@ -227,8 +240,6 @@ const Navbar = ({ globalSearchQuery, setGlobalSearchQuery }) => {
         {/* DESKTOP NAVIGATION LINKS */}
         <ul className="hidden xl:flex gap-6 font-semibold text-sm text-gray-700">
           <li><NavLink to="/" className={({ isActive }) => isActive ? "text-red-700" : "hover:text-red-700 transition"}>Home</NavLink></li>
-          <li><NavLink to="/about" className={({ isActive }) => isActive ? "text-red-700" : "hover:text-red-700 transition"}>About</NavLink></li>
-          <li><NavLink to="/shops" className={({ isActive }) => isActive ? "text-red-700" : "hover:text-red-700 transition"}>Shops</NavLink></li>
         </ul>
 
         {/* ACTIONS LAYER CONTAINER */}

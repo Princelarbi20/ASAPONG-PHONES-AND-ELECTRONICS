@@ -25,7 +25,7 @@ export const addToCartController = async (req, res, next) => {
     }
 
     // 2. Verify product exists and fetch current live floor stock levels
-    const product = await Product.findById(productId).select("_id stock name");
+    const product = await Product.findOne({ _id: productId, status: 'APPROVED' }).select("_id stock name");
     if (!product) {
       return res.status(404).json({
         success: false,

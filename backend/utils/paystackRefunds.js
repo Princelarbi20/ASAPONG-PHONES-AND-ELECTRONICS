@@ -1,10 +1,10 @@
 import { PaystackRefund } from '../modules/paystackRefundSchema.js';
 import { PaymentAttempt } from '../modules/paymentAttemptSchema.js';
 import { Orders } from '../modules/orderSchema.js';
+import { getPaystackBaseUrl } from './paystackConfig.js';
 import { CACHE_NAMESPACES, invalidateCacheNamespaces } from './responseCache.js';
 import { PAYSTACK_REFUND_RECONCILIATION_INTERVAL_MS } from '../config/orderLifecycle.js';
 
-const getPaystackBaseUrl = () => String(process.env.PAYSTACK_BASE_URL || 'https://api.paystack.co').replace(/\/+$/, '');
 const statusMap = new Map([
   ['pending', 'PENDING'],
   ['processing', 'PROCESSING'],

@@ -1,9 +1,18 @@
+const PAYSTACK_API = 'https://api.paystack.co';
+
+// The secret key is sent to this address, so only Paystack's own is accepted.
+export const getPaystackBaseUrl = () => {
+  const configured = (process.env.PAYSTACK_BASE_URL || '').trim().replace(/\/+$/, '');
+  if (configured && configured !== PAYSTACK_API) {
+    console.error(`[paystack] PAYSTACK_BASE_URL is not ${PAYSTACK_API}; using ${PAYSTACK_API} instead.`);
+  }
+  return PAYSTACK_API;
+};
+
 // Single source of truth for Paystack settings
 export const getPaystackConfig = () => {
   const secretKey = (process.env.PAYSTACK_SECRET_KEY || "").trim();
-  const baseUrl = (process.env.PAYSTACK_BASE_URL || "https://api.paystack.co")
-    .trim()
-    .replace(/\/+$/, "");
+  const baseUrl = getPaystackBaseUrl();
 
   if (!secretKey) {
     return { error: "PAYSTACK_SECRET_KEY is not set." };

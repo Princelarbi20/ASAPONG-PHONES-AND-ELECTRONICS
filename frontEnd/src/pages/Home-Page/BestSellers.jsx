@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState, useRef } from "react";
 import { optimizeProductImageUrl, resolveApiAssetUrl } from '@/lib/axios';
-import { getProducts } from '@/lib/productApi';
+import { getCategoryProducts, HOME_SECTION_LIMIT } from '@/lib/productApi';
+import { useIsVisible } from '@/lib/useIsVisible';
 import { useNavigate } from "react-router-dom";
 import { formatPrice } from '@/lib/utils';
 import SectionTitle from '@/component/SectionTitle';
@@ -29,13 +30,17 @@ const BestSellers = ({ from, end, position }) => {
   const [newArrivals, setNewArrivals] = useState([]);
   const [loading, setLoading] = useState(true);
   const scrollContainerRef = useRef(null);
+  const [sectionRef, isSectionVisible] = useIsVisible();
   const [isHovered, setIsHovered] = useState(false);
   const navigate = useNavigate();
 
   const fetchProduct = useCallback(async () => {
     try {
       setLoading(true);
-      const { data } = await getProducts({ summary: true });
+      const pageParams = { page: 1, limit: HOME_SECTION_LIMIT };
+      let { data } = await getCategoryProducts('phones', { ...pageParams, showroom: 'best' });
+      // Until phones are ticked as "Best selling", show the newest ones instead of an empty section.
+      if (!data?.products?.length) ({ data } = await getCategoryProducts('phones', pageParams));
 
       let allProducts = [];
       if (data && Array.isArray(data.products)) {
@@ -44,15 +49,7 @@ const BestSellers = ({ from, end, position }) => {
         allProducts = data;
       }
 
-      // Filter to return ONLY phone products
-      const phoneProducts = allProducts.filter((product) => {
-        const category = product.category?.toLowerCase() || "";
-        const subcategory = product.subcategory?.toLowerCase() || "";
-        return category.includes("phone") || subcategory.includes("phone");
-      });
-
-      // Apply pagination/slice parameters to the filtered phone list
-      setNewArrivals(phoneProducts.slice(from, end));
+      setNewArrivals(allProducts.slice(from, end));
     } catch (error) {
       console.log("Catalog API Fetch Failure:", error);
     } finally {
@@ -66,14 +63,14 @@ const BestSellers = ({ from, end, position }) => {
 
   // Automated Infinite Swapping Loop every 3 seconds (pauses when user hovers mouse over slider)
   useEffect(() => {
-    if (loading || newArrivals.length === 0 || isHovered) return;
+    if (loading || newArrivals.length === 0 || isHovered || !isSectionVisible) return;
 
     const interval = setInterval(() => {
       handleScroll("next");
     }, 3000);
 
     return () => clearInterval(interval);
-  }, [loading, newArrivals, isHovered]);
+  }, [loading, newArrivals, isHovered, isSectionVisible]);
 
   const handleScroll = (direction) => {
     const container = scrollContainerRef.current;
@@ -103,12 +100,12 @@ const BestSellers = ({ from, end, position }) => {
 
   const getSingleImageUrl = (imgStr) => {
     if (!imgStr) return 'https://placehold.co/600x400?text=No+Image';
-    if (imgStr.startsWith('http') || imgStr.startsWith('data:')) return optimizeProductImageUrl(imgStr);
-    return optimizeProductImageUrl(resolveApiAssetUrl(imgStr.replace(/\\/g, '/')));
+    if (imgStr.startsWith('http') || imgStr.startsWith('data:')) return optimizeProductImageUrl(imgStr, 400);
+    return optimizeProductImageUrl(resolveApiAssetUrl(imgStr.replace(/\\/g, '/')), 400);
   };
 
   return (
-    <div className="w-full bg-slate-50 px-4 md:px-8 py-12 space-y-8 font-sans overflow-hidden">
+    <div ref={sectionRef} className="w-full bg-slate-50 px-4 md:px-8 py-12 space-y-8 font-sans overflow-hidden">
       <style dangerouslySetInnerHTML={{ __html: scrollbarStyle }} />
 
       {/* Section title: its style depends on where it sits on the page (or the `position` prop) */}

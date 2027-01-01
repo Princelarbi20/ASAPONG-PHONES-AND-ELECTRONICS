@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { NavLink, Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useDispatch, useSelector } from 'react-redux'
+import toast from 'react-hot-toast'
 import {
   Building2, ClipboardList, CreditCard, LayoutDashboard, LogOut, Menu, Moon, Package, ShoppingBag, Store, Sun, UserPlus, Users, X,
 } from 'lucide-react'
@@ -39,21 +40,19 @@ const NAV_GROUPS = [
   },
 ]
 
-const ALL_ITEMS = NAV_GROUPS.flatMap((group) => group.items)
-
-const findCurrentItem = (pathname) =>
-  ALL_ITEMS.find((item) =>
+const findCurrentItem = (navGroups, pathname) =>
+  navGroups.flatMap((group) => group.items).find((item) =>
     item.end ? pathname === item.to || pathname === `${item.to}/` : pathname.startsWith(item.to)
   )
 
-const SidebarContent = ({ onNavigate, onLogout }) => (
+const SidebarContent = ({ navGroups, label: navLabel, onNavigate, onLogout }) => (
   <div className="flex h-full flex-col">
     <div className="flex h-14 shrink-0 items-center border-b border-slate-200 px-5">
       <Logo />
     </div>
 
-    <nav className="flex-1 overflow-y-auto p-3" aria-label="Admin">
-      {NAV_GROUPS.map((group) => (
+    <nav className="flex-1 overflow-y-auto p-3" aria-label={navLabel}>
+      {navGroups.map((group) => (
         <div key={group.label} className="mb-3">
           <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
             {group.label}
@@ -103,7 +102,8 @@ const SidebarContent = ({ onNavigate, onLogout }) => (
 )
 
 // Used as the layout route for /admin: the active admin page renders through <Outlet />.
-const DashboardLayout = ({ title, children }) => {
+// The dealer workspace passes its own links and label, so both always look the same.
+const DashboardLayout = ({ title, children, navGroups = NAV_GROUPS, label = 'Admin' }) => {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const menuButtonRef = useRef(null)
   const closeButtonRef = useRef(null)
@@ -120,19 +120,23 @@ const DashboardLayout = ({ title, children }) => {
   const navigate = useNavigate()
   const dispatch = useDispatch()
   const user = useSelector((state) => state.auth.user)
-  const displayName = user?.userName || 'Admin'
-  const pageTitle = title ?? findCurrentItem(location.pathname)?.label ?? 'Admin'
+  const displayName = user?.userName || user?.shopName || label
+  const pageTitle = title ?? findCurrentItem(navGroups, location.pathname)?.label ?? label
 
   const handleLogout = async () => {
     try {
       await axiosInstance.post('/user-log-out')
-    } catch {
-      // Clear the local admin session even if the server session has expired.
-    } finally {
-      dispatch(authAction.logout())
-      setDrawerOpen(false)
-      navigate('/auth/login', { replace: true })
+    } catch (error) {
+      // 401 means the session had already ended. Anything else leaves the login
+      // cookies active, so do not pretend the admin has signed out.
+      if (error.response?.status !== 401) {
+        toast.error(error.response?.data?.message || 'Could not sign out. Please try again.')
+        return
+      }
     }
+    dispatch(authAction.logout())
+    setDrawerOpen(false)
+    navigate('/auth/login', { replace: true })
   }
 
   // close the drawer after navigating
@@ -187,7 +191,7 @@ const DashboardLayout = ({ title, children }) => {
     <div id="admin-dashboard" data-theme={theme} className="min-h-screen bg-slate-50 text-slate-900">
       {/* Desktop sidebar */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-slate-200 bg-white lg:block">
-        <SidebarContent onLogout={handleLogout} />
+        <SidebarContent navGroups={navGroups} label={label} onLogout={handleLogout} />
       </aside>
 
       {/* Tablet / mobile drawer */}
@@ -202,7 +206,7 @@ const DashboardLayout = ({ title, children }) => {
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Admin navigation"
+          aria-label={`${label} navigation`}
           ref={drawerRef}
           className={cx(
             'absolute inset-y-0 left-0 w-72 max-w-[85vw] bg-white shadow-xl transition-transform duration-200 ease-out',
@@ -218,7 +222,7 @@ const DashboardLayout = ({ title, children }) => {
           >
             <X className="h-5 w-5" />
           </button>
-          <SidebarContent onNavigate={() => setDrawerOpen(false)} onLogout={handleLogout} />
+          <SidebarContent navGroups={navGroups} label={label} onNavigate={() => setDrawerOpen(false)} onLogout={handleLogout} />
         </div>
       </div>
 
